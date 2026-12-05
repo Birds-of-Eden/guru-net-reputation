@@ -8,6 +8,13 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
+} from "@/components/ui/sheet";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -824,7 +831,7 @@ export function CreateTemplateModal({
     icon: React.ReactNode,
     colorClass: string,
   ) => (
-    <div className="space-y-4 flex flex-col h-full">
+    <div className="space-y-4">
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2">
           <div className={`p-2 rounded-md ${colorClass} text-white`}>
@@ -843,8 +850,8 @@ export function CreateTemplateModal({
       </div>
 
       {/* Compact table-like layout */}
-      <div className="border rounded-lg overflow-hidden flex-1 flex flex-col">
-        <div className={`grid gap-2 p-3 bg-gray-50 border-b text-xs font-medium text-gray-700 dark:bg-muted/40 dark:text-foreground ${shouldHideDurationFields ? 'grid-cols-13' : 'grid-cols-15'}`}>
+      <div className="overflow-x-auto rounded-lg border">
+        <div className={`grid min-w-[64rem] gap-2 p-3 bg-gray-50 border-b text-xs font-medium text-gray-700 dark:bg-muted/40 dark:text-foreground ${shouldHideDurationFields ? 'grid-cols-13' : 'grid-cols-15'}`}>
           <div className="col-span-2">Site Name</div>
           <div className="col-span-3">URL</div>
           <div className="col-span-2">Description</div>
@@ -860,7 +867,7 @@ export function CreateTemplateModal({
           <div className={`${shouldHideDurationFields ? 'col-span-2' : 'col-span-2'}`}></div>
         </div>
         
-        <div className="flex-1 overflow-y-auto">
+        <div className="min-w-[64rem]">
           {sites.map((site, index) => (
             <div key={index} className={`grid gap-2 p-2 border-b hover:bg-gray-50 items-center dark:hover:bg-muted/40 ${shouldHideDurationFields ? 'grid-cols-13' : 'grid-cols-15'}`}>
               <div className="col-span-2">
@@ -1118,17 +1125,24 @@ export function CreateTemplateModal({
   };
 
   return (
-    <Dialog open={isOpen} onOpenChange={onClose}>
-      <DialogContent className="w-[90vw] h-[90vh] overflow-auto">
-        <DialogHeader className="pb-2">
-          <DialogTitle className="flex items-center gap-2 text-xl font-semibold">
+    <Sheet open={isOpen} onOpenChange={onClose}>
+      <SheetContent
+        side="right"
+        className="w-full overflow-hidden sm:max-w-[90vw]"
+        onInteractOutside={(event) => event.preventDefault()}
+      >
+        <SheetHeader className="shrink-0 border-b pr-12">
+          <SheetTitle className="flex items-center gap-2 text-xl font-semibold">
             <FileText className="w-5 h-5 text-blue-600 dark:text-blue-400" />
             {isEditMode ? "Edit Template" : "Create New Template"}
-          </DialogTitle>
-        </DialogHeader>
+          </SheetTitle>
+          <SheetDescription className="sr-only">
+            Configure the template details and site assets.
+          </SheetDescription>
+        </SheetHeader>
 
         {/* Stepper */}
-        <div>
+        <div className="shrink-0 overflow-x-auto px-4 sm:px-6">
           <div className="flex items-center justify-between">
             {steps.map((step, index) => {
               const Icon = step.icon as any;
@@ -1136,7 +1150,7 @@ export function CreateTemplateModal({
               const isCompleted = index < currentStep;
 
               return (
-                <div key={step.id} className="flex items-center flex-1">
+                <div key={step.id} className="flex min-w-24 flex-1 items-center">
                   <div className="flex flex-col items-center">
                     <div
                       className={`w-8 h-8 rounded-full flex items-center justify-center transition-all duration-200 ${
@@ -1173,13 +1187,13 @@ export function CreateTemplateModal({
         </div>
 
         {/* Content */}
-        <div className="flex-1 overflow-y-auto px-1">
+        <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-4 sm:px-6">
           {renderStepContent()}
         </div>
 
         {/* Navigation */}
-        <div className="flex items-center justify-between border-t border-gray-200 dark:border-border">
-          <div className="flex items-center gap-2">
+        <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-gray-200 p-4 dark:border-border sm:px-6">
+          <div className="flex flex-wrap items-center gap-2">
             <Button
               type="button"
               variant="outline"
@@ -1293,7 +1307,7 @@ export function CreateTemplateModal({
             )}
           </div>
         </div>
-      </DialogContent>
+      </SheetContent>
 
       <Dialog open={showAddTypeModal} onOpenChange={setShowAddTypeModal}>
         <DialogContent className="sm:max-w-md">
@@ -1350,6 +1364,6 @@ export function CreateTemplateModal({
           </div>
         </DialogContent>
       </Dialog>
-    </Dialog>
+    </Sheet>
   );
 }

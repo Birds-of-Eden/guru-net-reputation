@@ -10,6 +10,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
 import { Button } from "@/components/ui/button";
 import {
   Calendar,
@@ -33,6 +34,7 @@ interface CompletionDialogProps {
   selected: any;
   open: boolean;
   link: string;
+  completionNote: string | undefined;
   email: string;
   username: string;
   password: string;
@@ -43,6 +45,7 @@ interface CompletionDialogProps {
   agents: any[];
   agentSearchTerm: string;
   setLink: (val: string) => void;
+  setCompletionNote: (val: string) => void;
   setEmail: (val: string) => void;
   setUsername: (val: string) => void;
   setPassword: (val: string) => void;
@@ -60,6 +63,7 @@ const CompletionDialog: React.FC<CompletionDialogProps> = ({
   selected,
   open,
   link,
+  completionNote,
   email,
   username,
   password,
@@ -70,6 +74,7 @@ const CompletionDialog: React.FC<CompletionDialogProps> = ({
   agents,
   agentSearchTerm,
   setLink,
+  setCompletionNote,
   setEmail,
   setUsername,
   setPassword,
@@ -84,7 +89,7 @@ const CompletionDialog: React.FC<CompletionDialogProps> = ({
 }) => {
   return (
     <Dialog open={open} onOpenChange={(o) => !o && resetModal()}>
-      <DialogContent className="sm:max-w-[750px] rounded-3xl border-0 bg-white shadow-2xl overflow-hidden dark:bg-card">
+      <DialogContent className="sm:max-w-[750px] max-h-[calc(100dvh-2rem)] overflow-y-auto rounded-3xl border-0 bg-white shadow-2xl dark:bg-card">
         {/* Header */}
         <div className="bg-linear-to-r from-emerald-600 via-green-600 to-teal-600 -m-6 mb-6 px-8 py-6">
           <DialogHeader>
@@ -125,6 +130,23 @@ const CompletionDialog: React.FC<CompletionDialogProps> = ({
               className="rounded-2xl h-14 border-2 border-slate-200 focus:border-emerald-500 focus:ring-4 focus:ring-emerald-500/20 transition-all text-base font-medium px-5 dark:border-border"
             />
           </div>
+
+          {completionNote !== undefined && (
+            <div className="space-y-3">
+              <label
+                htmlFor="completion-note"
+                className="text-sm font-bold text-slate-700 uppercase tracking-wide dark:text-foreground"
+              >
+                Completion Note (optional)
+              </label>
+              <Textarea
+                id="completion-note"
+                value={completionNote}
+                onChange={(event) => setCompletionNote(event.target.value)}
+                rows={3}
+              />
+            </div>
+          )}
 
           {/* Credentials */}
           {!isSimpleTask(selected) && (

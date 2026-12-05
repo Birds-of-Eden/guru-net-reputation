@@ -704,6 +704,7 @@ export default function DataEntryCompleteTasksPanel({
   // Modal states
   const [selected, setSelected] = useState<DETask | null>(null);
   const [link, setLink] = useState("");
+  const [completionNote, setCompletionNote] = useState<string | undefined>();
   const [email, setEmail] = useState("");
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
@@ -957,6 +958,7 @@ export default function DataEntryCompleteTasksPanel({
   const resetModal = useCallback(() => {
     setSelected(null);
     setLink("");
+    setCompletionNote(undefined);
     setEmail("");
     setUsername("");
     setDoneBy("");
@@ -967,6 +969,11 @@ export default function DataEntryCompleteTasksPanel({
     (t: DETask) => {
       setSelected(t);
       setLink(t.completionLink || "");
+      setCompletionNote(
+        t.category?.name.trim().toLowerCase() === "social communication"
+          ? ""
+          : undefined
+      );
       setEmail(clientEmail || "");
       setUsername("");
       setPassword(password);
@@ -1045,6 +1052,7 @@ export default function DataEntryCompleteTasksPanel({
           status: "completed",
           actualDurationMinutes: selected.idealDurationMinutes ?? undefined,
           completionLink: link.trim(),
+          notes: completionNote?.trim() || undefined,
           username: username.trim() || undefined,
           email: email.trim() || undefined,
           password: password || undefined,
@@ -1102,6 +1110,7 @@ export default function DataEntryCompleteTasksPanel({
     user?.id,
     selected,
     link,
+    completionNote,
     completedAt,
     doneBy,
     clientId,
@@ -1666,6 +1675,7 @@ export default function DataEntryCompleteTasksPanel({
           selected={selected}
           open={!!selected}
           link={link}
+          completionNote={completionNote}
           email={email}
           username={username}
           password={password}
@@ -1676,6 +1686,7 @@ export default function DataEntryCompleteTasksPanel({
           agents={agents}
           agentSearchTerm={agentSearchTerm}
           setLink={setLink}
+          setCompletionNote={setCompletionNote}
           setEmail={setEmail}
           setUsername={setUsername}
           setPassword={setPassword}
