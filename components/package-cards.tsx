@@ -248,9 +248,9 @@ export function PackageCards() {
     return (
       <div className="space-y-8">
         <div className="flex items-center justify-between">
-          <div className="space-y-2">
-            <div className="h-10 w-96 bg-gray-200 animate-pulse rounded dark:bg-muted" />
-            <div className="h-6 w-64 bg-gray-200 animate-pulse rounded dark:bg-muted" />
+          <div className="min-w-0 max-w-full space-y-2">
+            <div className="h-10 w-96 max-w-full bg-gray-200 animate-pulse rounded dark:bg-muted" />
+            <div className="h-6 w-64 max-w-full bg-gray-200 animate-pulse rounded dark:bg-muted" />
           </div>
         </div>
         <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
@@ -285,7 +285,7 @@ export function PackageCards() {
     <div className="space-y-8">
       {/* Header Section */}
       <div className="flex items-center justify-between">
-        <div className="space-y-2">
+        <div className="min-w-0 max-w-full space-y-2">
           <h1 className="text-4xl font-bold bg-linear-to-r from-gray-900 to-gray-600 bg-clip-text text-transparent dark:from-white dark:to-gray-300">
             Package Management
           </h1>

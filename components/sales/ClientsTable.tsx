@@ -67,16 +67,16 @@ export function ClientsTable({
 
   return (
     <Card className="border-0 shadow-sm ring-1 ring-slate-200/60 dark:ring-border/60">
-      <CardHeader className="flex flex-row items-center justify-between gap-4">
+      <CardHeader className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
         <CardTitle className="text-lg font-semibold text-slate-900 dark:text-foreground">
           Clients
         </CardTitle>
-        <div className="flex items-center gap-3">
+        <div className="flex min-w-0 flex-col gap-3 sm:flex-row sm:items-center">
           <Select
             value={selectedPkg}
             onValueChange={(v) => setSelectedPkg(v as any)}
           >
-            <SelectTrigger className="w-60 border-slate-200 shadow-sm dark:border-border">
+            <SelectTrigger className="w-full border-slate-200 shadow-sm dark:border-border">
               <SelectValue placeholder="Select package" />
             </SelectTrigger>
             <SelectContent>
@@ -88,13 +88,13 @@ export function ClientsTable({
               ))}
             </SelectContent>
           </Select>
-          <div className="relative">
+          <div className="relative w-full min-w-0 sm:max-w-80">
             <Search className="absolute left-3 top-3 h-4 w-4 text-slate-400 dark:text-muted-foreground" />
             <Input
               placeholder="Search client name, company, or email"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              className="w-80 pl-10 border-slate-200 shadow-sm dark:border-border"
+              className="w-full pl-10 border-slate-200 shadow-sm dark:border-border"
             />
           </div>
         </div>

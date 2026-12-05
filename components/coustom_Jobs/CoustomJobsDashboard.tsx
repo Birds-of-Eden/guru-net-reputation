@@ -308,16 +308,16 @@ export default function CustomJobsDashboard() {
   };
 
   return (
-    <div className="space-y-6 p-6 bg-linear-to-br from-slate-50 via-white to-slate-50 min-h-screen dark:from-background dark:via-card dark:to-background">
+    <div className="space-y-6 p-3 sm:p-6 bg-linear-to-br from-slate-50 via-white to-slate-50 min-h-screen dark:from-background dark:via-card dark:to-background">
       {/* Header */}
-      <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
+      <div className="flex flex-col gap-4 xl:flex-row xl:items-center xl:justify-between">
         <div>
           <h1 className="text-3xl font-black bg-linear-to-r from-blue-600 via-purple-600 to-pink-600 bg-clip-text text-transparent dark:from-blue-400 dark:via-purple-400 dark:to-pink-400">
             Custom Jobs Dashboard
           </h1>
           <p className="text-slate-600 mt-1 dark:text-muted-foreground">Premium analytics and management for custom job tasks</p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <Button onClick={fetchJobs} variant="outline" className="gap-2">
             <RefreshCw className="h-4 w-4" />
             Refresh
@@ -339,8 +339,8 @@ export default function CustomJobsDashboard() {
       {/* Filters */}
       <Card className="border-2 border-slate-200 shadow-lg dark:border-border">
         <CardContent className="p-6">
-          <div className="flex flex-col gap-4 md:flex-row md:items-end md:gap-6">
-            <div className="flex-1">
+          <div className="grid grid-cols-1 items-end gap-4 sm:grid-cols-2 xl:grid-cols-3">
+            <div className="min-w-0">
               <label className="text-sm font-bold text-slate-700 mb-2 block dark:text-foreground">Date Filter</label>
               <Select value={dateFilter} onValueChange={(value: any) => setDateFilter(value)}>
                 <SelectTrigger className="w-full">
@@ -357,7 +357,7 @@ export default function CustomJobsDashboard() {
             </div>
             {dateFilter === "date_range" && (
               <>
-                <div className="flex-1">
+                <div className="min-w-0">
                   <label className="text-sm font-bold text-slate-700 mb-2 block dark:text-foreground">Start Date</label>
                   <Input
                     type="date"
@@ -365,7 +365,7 @@ export default function CustomJobsDashboard() {
                     onChange={(e) => setStartDate(e.target.value)}
                   />
                 </div>
-                <div className="flex-1">
+                <div className="min-w-0">
                   <label className="text-sm font-bold text-slate-700 mb-2 block dark:text-foreground">End Date</label>
                   <Input
                     type="date"
@@ -375,7 +375,7 @@ export default function CustomJobsDashboard() {
                 </div>
               </>
             )}
-            <div className="flex-1">
+            <div className="min-w-0">
               <label className="text-sm font-bold text-slate-700 mb-2 block dark:text-foreground">Status</label>
               <Select value={statusFilter} onValueChange={setStatusFilter}>
                 <SelectTrigger className="w-full">
@@ -392,7 +392,7 @@ export default function CustomJobsDashboard() {
                 </SelectContent>
               </Select>
             </div>
-            <div className="flex-1">
+            <div className="min-w-0">
               <label className="text-sm font-bold text-slate-700 mb-2 block dark:text-foreground">Priority</label>
               <Select value={priorityFilter} onValueChange={setPriorityFilter}>
                 <SelectTrigger className="w-full">
@@ -407,7 +407,7 @@ export default function CustomJobsDashboard() {
                 </SelectContent>
               </Select>
             </div>
-            <div className="flex-1">
+            <div className="min-w-0">
               <label className="text-sm font-bold text-slate-700 mb-2 block dark:text-foreground">Client</label>
               <Popover open={clientSearchPopoverOpen} onOpenChange={setClientSearchPopoverOpen}>
                 <PopoverTrigger asChild>

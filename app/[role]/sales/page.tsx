@@ -117,8 +117,8 @@ const AMCEOSalesPage = React.memo(function AMCEOSalesPage() {
     return (
       <div className="min-h-screen bg-linear-to-br from-slate-50 via-white to-slate-100 p-4 space-y-6 dark:from-background dark:via-card dark:to-background">
         {/* Header Skeleton */}
-        <div className="flex items-center justify-between">
-          <div className="space-y-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="min-w-0 max-w-full space-y-2">
             <Skeleton className="h-8 w-64" />
             <Skeleton className="h-4 w-96" />
           </div>
@@ -131,13 +131,13 @@ const AMCEOSalesPage = React.memo(function AMCEOSalesPage() {
         {/* Sales Spotlight Skeleton */}
         <Card className="border-0 shadow-lg bg-linear-to-br from-blue-50 to-indigo-50 dark:from-blue-950/40 dark:to-indigo-950/40">
           <CardHeader className="space-y-4">
-            <div className="flex items-center justify-between">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <Skeleton className="h-6 w-48" />
               <Skeleton className="h-8 w-32 rounded-lg" />
             </div>
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
               {Array.from({ length: 3 }).map((_, index) => (
-                <div key={`spotlight-${index}`} className="space-y-2">
+                <div key={`spotlight-${index}`} className="min-w-0 max-w-full space-y-2">
                   <Skeleton className="h-4 w-24" />
                   <Skeleton className="h-10 w-32" />
                   <Skeleton className="h-3 w-20" />
@@ -190,7 +190,7 @@ const AMCEOSalesPage = React.memo(function AMCEOSalesPage() {
         {/* Packages Overview Skeleton */}
         <Card className="border-0 shadow-lg">
           <CardHeader>
-            <div className="flex items-center justify-between">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <Skeleton className="h-6 w-48" />
               <Skeleton className="h-10 w-40 rounded-lg" />
             </div>
@@ -224,7 +224,7 @@ const AMCEOSalesPage = React.memo(function AMCEOSalesPage() {
               {Array.from({ length: 5 }).map((_, index) => (
                 <div
                   key={`table-row-${index}`}
-                  className="flex items-center justify-between p-3 border-b"
+                  className="flex flex-wrap items-center justify-between gap-2 p-3 border-b"
                 >
                   <Skeleton className="h-5 w-32" />
                   <Skeleton className="h-5 w-20" />
@@ -256,7 +256,7 @@ const AMCEOSalesPage = React.memo(function AMCEOSalesPage() {
   return (
     <div className="min-h-screen bg-linear-to-br from-slate-50 via-white to-slate-100 p-4 space-y-6 dark:from-background dark:via-card dark:to-background">
       {/* Header */}
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h1 className="text-2xl font-bold text-slate-900 dark:text-foreground">
             CEO — Package Sales

@@ -88,13 +88,13 @@ export function ClientOverviewHeader({
         {currentUserRole?.toLowerCase() === 'data_entry' ? 'Data Entry Dashboard' : 'Client Overview'}
       </h1>
 
-      <div className="flex flex-wrap items-center gap-4">
+      <div className="flex w-full min-w-0 flex-wrap items-center gap-4 md:w-auto">
         {/* Search */}
-        <div className="relative">
+        <div className="relative w-full sm:w-auto">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400 dark:text-muted-foreground" />
           <Input
             placeholder="Search clients..."
-            className="pl-9 w-[250px] border-gray-200 focus:border-cyan-500 focus:ring-cyan-500 dark:border-border"
+            className="pl-9 w-full sm:w-[250px] border-gray-200 focus:border-cyan-500 focus:ring-cyan-500 dark:border-border"
             value={localSearchQuery}
             onChange={(e) => setLocalSearchQuery(e.target.value)}
           />
@@ -102,7 +102,7 @@ export function ClientOverviewHeader({
 
         {/* Status filter */}
         <Select value={statusFilter} onValueChange={setStatusFilter}>
-          <SelectTrigger className="w-[150px] border-gray-200 focus:border-cyan-500 focus:ring-cyan-500 dark:border-border">
+          <SelectTrigger className="w-full sm:w-[150px] border-gray-200 focus:border-cyan-500 focus:ring-cyan-500 dark:border-border">
             <SelectValue placeholder="Filter by status" />
           </SelectTrigger>
           <SelectContent>
@@ -116,7 +116,7 @@ export function ClientOverviewHeader({
         {/* Account Manager filter — hidden for AM users */}
         {!isAM && (
           <Select value={amFilter} onValueChange={setAmFilter}>
-            <SelectTrigger className="w-[220px] border-gray-200 focus:border-cyan-500 focus:ring-cyan-500 dark:border-border">
+            <SelectTrigger className="w-full sm:w-[220px] border-gray-200 focus:border-cyan-500 focus:ring-cyan-500 dark:border-border">
               <SelectValue placeholder="Filter by account manager" />
             </SelectTrigger>
             <SelectContent>
@@ -132,7 +132,7 @@ export function ClientOverviewHeader({
 
         {/* Package filter */}
         <Select value={packageFilter} onValueChange={setPackageFilter}>
-          <SelectTrigger className="w-[180px] border-gray-200 focus:border-cyan-500 focus:ring-cyan-500 dark:border-border">
+          <SelectTrigger className="w-full sm:w-[180px] border-gray-200 focus:border-cyan-500 focus:ring-cyan-500 dark:border-border">
             <SelectValue placeholder="Filter by package" />
           </SelectTrigger>
           <SelectContent>

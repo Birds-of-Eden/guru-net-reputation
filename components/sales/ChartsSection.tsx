@@ -104,7 +104,7 @@ export function ChartsSection({
           </div>
         ) : (
           <Tabs defaultValue="daily" className="w-full">
-            <TabsList className="mb-4 bg-slate-50/70 dark:bg-muted/40">
+            <TabsList className="mb-4 h-auto bg-slate-50/70 dark:bg-muted/40">
               <TabsTrigger value="daily">Daily Starts</TabsTrigger>
               <TabsTrigger value="avg">Daily vs 7-day Avg</TabsTrigger>
               <TabsTrigger value="cumulative">Cumulative</TabsTrigger>

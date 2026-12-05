@@ -335,7 +335,7 @@ export default function DataEntryDashboardPage() {
       <div className="py-8 px-4 md:px-6">
         <div className="bg-white p-6 rounded-xl shadow-lg mb-8 border border-gray-100 dark:bg-card dark:border-border">
           <div className="h-12 bg-gray-200 rounded animate-pulse mb-4 dark:bg-muted" />
-          <div className="flex gap-4 mb-4">
+          <div className="flex flex-wrap gap-4 mb-4">
             <div className="h-10 w-32 bg-gray-200 rounded animate-pulse dark:bg-muted" />
             <div className="h-10 w-32 bg-gray-200 rounded animate-pulse dark:bg-muted" />
             <div className="h-10 w-32 bg-gray-200 rounded animate-pulse dark:bg-muted" />
@@ -425,7 +425,7 @@ export default function DataEntryDashboardPage() {
           </Suspense>
 
           {/* Pagination controls */}
-          <div className="mt-6 flex items-center justify-between gap-4">
+          <div className="mt-6 flex flex-wrap items-center justify-between gap-4">
             <div className="text-sm text-gray-600 dark:text-muted-foreground">
               Page <span className="font-semibold">{pagination.page}</span> of{" "}
               <span className="font-semibold">{pagination.totalPages}</span> •{" "}

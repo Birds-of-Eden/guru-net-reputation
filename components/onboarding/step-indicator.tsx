@@ -24,7 +24,7 @@ export function StepIndicator({
   const progress = ((currentStep - 1) / (steps.length - 1)) * 100;
 
   return (
-    <nav aria-label="Progress" className="mb-16">
+    <nav aria-label="Progress" className="mb-8 sm:mb-16">
       {/* Progress Bar */}
       <div className="max-w-5xl mx-auto mb-8 px-4">
         <div className="relative h-2 bg-linear-to-r from-gray-100 to-gray-200 rounded-full overflow-hidden shadow-inner dark:from-background dark:to-muted">
@@ -46,7 +46,7 @@ export function StepIndicator({
       </div>
 
       {/* Step Indicators */}
-      <div className="overflow-x-auto pb-6 scrollbar-hide">
+      <div className="min-w-0 max-w-full overflow-x-auto pb-6">
         <ol className="flex items-center justify-center gap-3 md:gap-6 min-w-max px-4">
           {steps.map((step, idx) => {
             const isCompleted = step.id < currentStep;
@@ -90,6 +90,12 @@ export function StepIndicator({
                         : "bg-white/80 border-gray-300 text-gray-400 hover:border-violet-300 hover:shadow-lg hover:scale-105 dark:bg-card/80 dark:border-border dark:text-muted-foreground dark:hover:border-violet-700"
                     )}
                     onClick={() => isCompleted && onStepClick?.(step.id)}
+                    onKeyDown={(event) => {
+                      if (isCompleted && (event.key === "Enter" || event.key === " ")) {
+                        event.preventDefault();
+                        onStepClick?.(step.id);
+                      }
+                    }}
                     role={isCompleted ? "button" : undefined}
                     tabIndex={isCompleted ? 0 : undefined}
                     aria-label={`Step: ${step.title}`}
@@ -130,6 +136,12 @@ export function StepIndicator({
                         : "text-gray-500 group-hover:text-gray-700 dark:text-muted-foreground dark:group-hover:text-foreground"
                     )}
                     onClick={() => isCompleted && onStepClick?.(step.id)}
+                    onKeyDown={(event) => {
+                      if (isCompleted && (event.key === "Enter" || event.key === " ")) {
+                        event.preventDefault();
+                        onStepClick?.(step.id);
+                      }
+                    }}
                     role={isCompleted ? "button" : undefined}
                     tabIndex={isCompleted ? 0 : undefined}
                   >

@@ -157,7 +157,7 @@ export function OtherInformation({
     <Card className="shadow-lg border-0 bg-white dark:bg-slate-800">
       <CardHeader className="bg-linear-to-r from-indigo-500/10 to-purple-500/10 dark:from-indigo-500/20 dark:to-purple-500/20">
         <CardTitle className="flex items-center justify-between gap-2 flex-wrap">
-          <div className="flex items-center gap-2">
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
             <FileText className="h-5 w-5 text-indigo-600 dark:text-indigo-400" />
             <span>Other Information</span>
             {hasUnsavedChanges && (
@@ -179,13 +179,13 @@ export function OtherInformation({
         </CardTitle>
       </CardHeader>
 
-      <CardContent className="p-4 md:p-6">
-        <SpreadsheetEditor value={sheets} onChange={handleChange} maxHeight="65vh" />
+      <CardContent className="p-2 sm:p-4 md:p-6">
+        <SpreadsheetEditor value={sheets} onChange={handleChange} maxHeight="65dvh" />
       </CardContent>
 
       {/* Unsaved Changes Warning Dialog */}
       {showUnsavedWarning && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
+        <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/50 p-3">
           <Card className="w-full max-w-md bg-white dark:bg-card">
             <CardContent className="p-6">
               <div className="flex items-start gap-3 mb-4">

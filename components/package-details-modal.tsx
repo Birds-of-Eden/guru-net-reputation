@@ -58,7 +58,7 @@ export function PackageDetailsModal({
           value={activeTab}
         >
           <div className="border-b">
-            <TabsList className="h-14 w-full justify-start rounded-none bg-transparent p-0 pl-6">
+            <TabsList className="h-auto min-h-14 w-full justify-start rounded-none bg-transparent p-0 pl-2 sm:pl-6">
               <TabsTrigger
                 value="social"
                 className="relative h-full rounded-none border-b-2 border-transparent px-4 pb-1 pt-2 font-medium data-[state=active]:border-primary"

@@ -46,7 +46,7 @@ export function TemplateList({ packageId }: { packageId: string }) {
         onValueChange={(value) => setActiveTab(value as TemplateStatus | "all")}
         className="mb-6"
       >
-        <TabsList className="grid w-full grid-cols-4">
+        <TabsList className="grid h-auto w-full grid-cols-2 sm:grid-cols-4">
           <TabsTrigger value="all">All</TabsTrigger>
           <TabsTrigger value="pending">Pending</TabsTrigger>
           <TabsTrigger value="in-progress">In Progress</TabsTrigger>

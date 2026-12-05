@@ -319,16 +319,16 @@ export default function UsersPage() {
   }, [userToDelete, canDeleteUser, currentUser?.id, mutateUsers, mutateStats]);
 
   return (
-    <div className="p-6 space-y-6 ">
+    <div className="space-y-6 p-3 sm:p-6 ">
       {/* Header */}
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-3xl font-bold tracking-tight">User Management</h1>
           <p className="text-muted-foreground">
             Manage and monitor all users in your system
           </p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <Button variant="outline" onClick={handleRefresh} disabled={loading}>
             <RefreshCw
               className={`mr-2 h-4 w-4 ${loading ? "animate-spin" : ""}`}
@@ -458,7 +458,7 @@ export default function UsersPage() {
       {/* Filters */}
       <Card>
         <CardContent>
-          <div className="flex flex-col gap-4 md:flex-row md:items-center">
+          <div className="flex flex-col gap-4 xl:flex-row xl:items-center">
             <div className="flex-1">
               <div className="relative">
                 <Search className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
@@ -477,7 +477,7 @@ export default function UsersPage() {
               </div>
             </div>
 
-            <div className="flex gap-2">
+            <div className="flex flex-wrap gap-2">
               <Select
                 value={statusFilter}
                 onValueChange={(val) => {
@@ -485,7 +485,7 @@ export default function UsersPage() {
                   setPageIndex(0);
                 }}
               >
-                <SelectTrigger className="w-[140px]">
+                <SelectTrigger className="w-full sm:w-[140px]">
                   <SelectValue placeholder="Status" />
                 </SelectTrigger>
                 <SelectContent>
@@ -503,7 +503,7 @@ export default function UsersPage() {
                   setPageIndex(0);
                 }}
               >
-                <SelectTrigger className="w-[140px]">
+                <SelectTrigger className="w-full sm:w-[140px]">
                   <SelectValue placeholder="Team" />
                 </SelectTrigger>
                 <SelectContent>
@@ -529,7 +529,7 @@ export default function UsersPage() {
                   setPageIndex(0);
                 }}
               >
-                <SelectTrigger className="w-[140px]">
+                <SelectTrigger className="w-full sm:w-[140px]">
                   <SelectValue placeholder="Role" />
                 </SelectTrigger>
                 <SelectContent>
@@ -678,7 +678,7 @@ export default function UsersPage() {
         </Table>
 
         {/* Pagination */}
-        <div className="flex items-center justify-between space-x-2 px-3 border-t pt-5">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t px-3 pt-5">
           {loading ? (
             <>
               <Skeleton className="h-4 w-48" />

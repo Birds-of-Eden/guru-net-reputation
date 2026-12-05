@@ -365,9 +365,9 @@ export function TaskTabs({
                         />
                       </div>
                       <AccordionTrigger className="flex-1 px-4 py-4 hover:bg-slate-50 hover:no-underline min-h-[88px] dark:hover:bg-muted/40">
-                        <div className="flex w-full items-center gap-4">
-                          <div className="min-w-[240px]">
-                            <div className="flex items-center gap-2">
+                        <div className="flex w-full min-w-0 flex-col items-start gap-2 lg:flex-row lg:items-center lg:gap-4">
+                          <div className="min-w-0 lg:min-w-48">
+                            <div className="flex flex-wrap items-center gap-2">
                               <span className="font-semibold text-slate-900 dark:text-foreground">
                                 Task Cycle {headerLabel}
                               </span>
@@ -480,7 +480,7 @@ export function TaskTabs({
                 className="border-slate-300 dark:border-border"
               />
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <span className="text-sm font-semibold text-slate-900 dark:text-foreground">
                 Select All
               </span>
@@ -499,10 +499,10 @@ export function TaskTabs({
         <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
           {/* Tabs header */}
           <div className="rounded-xl border border-slate-200 bg-white p-2 shadow-sm dark:border-border dark:bg-card">
-            <TabsList className="grid grid-cols-1 gap-2 md:grid-cols-3 md:gap-3 bg-transparent p-0">
+            <TabsList className="grid h-auto grid-cols-1 gap-2 md:grid-cols-3 md:gap-3 bg-transparent p-0">
               {/* Social Sites */}
               <TabsTrigger value="social_site" className={baseTrigger}>
-                <span className="flex items-center gap-2">
+                <span className="flex flex-wrap items-center gap-2">
                   <span className="inline-flex items-center justify-center rounded-md bg-indigo-50 text-indigo-700 p-1.5 dark:bg-indigo-950/40 dark:text-indigo-300">
                     <Users className="h-4 w-4" aria-hidden />
                   </span>
@@ -518,7 +518,7 @@ export function TaskTabs({
 
               {/* Web2 Sites */}
               <TabsTrigger value="web2_site" className={baseTrigger}>
-                <span className="flex items-center gap-2">
+                <span className="flex flex-wrap items-center gap-2">
                   <span className="inline-flex items-center justify-center rounded-md bg-sky-50 text-sky-700 p-1.5 dark:bg-sky-950/40 dark:text-sky-300">
                     <Globe className="h-4 w-4" aria-hidden />
                   </span>
@@ -534,7 +534,7 @@ export function TaskTabs({
 
               {/* Other Assets */}
               <TabsTrigger value="other_asset" className={baseTrigger}>
-                <span className="flex items-center gap-2">
+                <span className="flex flex-wrap items-center gap-2">
                   <span className="inline-flex items-center justify-center rounded-md bg-slate-50 text-slate-700 p-1.5 dark:bg-muted/40 dark:text-foreground">
                     <Building2 className="h-4 w-4" aria-hidden />
                   </span>
@@ -643,9 +643,9 @@ export function TaskTabs({
                                 />
                               </div>
                               <AccordionTrigger className="flex-1 px-4 py-4 hover:bg-slate-50 hover:no-underline min-h-[88px] dark:hover:bg-muted/40">
-                                <div className="flex w-full items-center gap-4">
-                                  <div className="min-w-[240px]">
-                                    <div className="flex items-center gap-2">
+                                <div className="flex w-full min-w-0 flex-col items-start gap-2 lg:flex-row lg:items-center lg:gap-4">
+                                  <div className="min-w-0 lg:min-w-48">
+                                    <div className="flex flex-wrap items-center gap-2">
                                       <span className="font-semibold text-slate-900 dark:text-foreground">
                                         {headerLabel}
                                       </span>
@@ -802,9 +802,9 @@ export function TaskTabs({
                                 />
                               </div>
                               <AccordionTrigger className="flex-1 px-4 py-4 hover:bg-slate-50 hover:no-underline min-h-[88px] dark:hover:bg-muted/40">
-                                <div className="flex w-full items-center gap-4">
-                                  <div className="min-w-[240px]">
-                                    <div className="flex items-center gap-2">
+                                <div className="flex w-full min-w-0 flex-col items-start gap-2 lg:flex-row lg:items-center lg:gap-4">
+                                  <div className="min-w-0 lg:min-w-48">
+                                    <div className="flex flex-wrap items-center gap-2">
                                       <span className="font-semibold text-slate-900 dark:text-foreground">
                                         {headerLabel}
                                       </span>
@@ -961,9 +961,9 @@ export function TaskTabs({
                                 />
                               </div>
                               <AccordionTrigger className="flex-1 px-4 py-4 hover:bg-slate-50 hover:no-underline min-h-[88px] dark:hover:bg-muted/40">
-                                <div className="flex w-full items-center gap-4">
-                                  <div className="min-w-[240px]">
-                                    <div className="flex items-center gap-2">
+                                <div className="flex w-full min-w-0 flex-col items-start gap-2 lg:flex-row lg:items-center lg:gap-4">
+                                  <div className="min-w-0 lg:min-w-48">
+                                    <div className="flex flex-wrap items-center gap-2">
                                       <span className="font-semibold text-slate-900 dark:text-foreground">
                                         {headerLabel}
                                       </span>

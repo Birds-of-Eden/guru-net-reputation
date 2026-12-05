@@ -390,10 +390,10 @@ export function ClientDashboard({
     <div>
       {/* Header Bar */}
       <div className="bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-700 shadow-sm">
-        <div className="px-6 py-8">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center space-x-4">
-              <Avatar className="h-16 w-16 ring-4 ring-blue-100 dark:ring-blue-900">
+        <div className="px-3 py-5 sm:px-6 sm:py-8">
+          <div className="flex flex-col gap-4 xl:flex-row xl:items-center xl:justify-between">
+            <div className="flex min-w-0 items-start gap-3 sm:items-center sm:gap-4">
+              <Avatar className="size-12 shrink-0 ring-4 ring-blue-100 sm:size-16 dark:ring-blue-900">
                 <AvatarImage
                   src={toDisplayImageUrl(client.avatar)}
                   alt={client.name}
@@ -403,19 +403,19 @@ export function ClientDashboard({
                 </AvatarFallback>
               </Avatar>
               <div>
-                <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-100">
+                <h1 className="wrap-anywhere text-xl font-bold text-slate-900 sm:text-2xl dark:text-slate-100">
                   {client.name}
                 </h1>
 
                 {/* Company / Location / Status */}
-                <div className="flex items-center space-x-4 mt-1">
+                <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1">
                   <div className="flex items-center text-slate-600 dark:text-slate-400">
                     <Building className="h-4 w-4 mr-1" />
-                    <span className="text-sm">{client.company ?? ""}</span>
+                    <span className="wrap-anywhere text-sm">{client.company ?? ""}</span>
                   </div>
                   <div className="flex items-center text-slate-600 dark:text-slate-400">
                     <MapPin className="h-4 w-4 mr-1" />
-                    <span className="text-sm">{client.location ?? ""}</span>
+                    <span className="wrap-anywhere text-sm">{client.location ?? ""}</span>
                   </div>
                   <Badge
                     variant={
@@ -445,7 +445,7 @@ export function ClientDashboard({
             </div>
 
             {/* Statistics (Overall) */}
-            <div className="flex space-x-6">
+            <div className="grid grid-cols-3 gap-3 sm:grid-cols-5 xl:shrink-0">
               <div className="text-center">
                 <div className="text-2xl font-bold text-blue-600 dark:text-blue-400">
                   {displayOverall}%
@@ -492,13 +492,13 @@ export function ClientDashboard({
       </div>
 
       {/* Main Content */}
-      <div className="px-6 py-8">
+      <div className="px-3 py-5 sm:px-6 sm:py-8">
         <Tabs
           value={activeTab}
           onValueChange={handleTabChange}
           className="space-y-6"
         >
-          <TabsList className="grid w-full grid-cols-7 bg-white dark:bg-slate-800 shadow-sm border border-slate-200 dark:border-slate-700">
+          <TabsList className="flex h-auto w-full flex-wrap justify-start bg-white dark:bg-slate-800 shadow-sm border border-slate-200 dark:border-slate-700">
             <TabsTrigger
               value="profile"
               className="data-[state=active]:bg-blue-500 data-[state=active]:text-white"

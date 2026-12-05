@@ -265,7 +265,7 @@ export const TaskListItem = memo(function TaskListItem({
           : "border-slate-200 hover:border-slate-300 dark:border-border dark:hover:border-border",
       ].join(" ")}
     >
-      <CardContent className="p-5 max-h-[calc(100vh-12rem)] overflow-y-auto pr-2">
+      <CardContent className="p-3 md:max-h-[calc(100dvh-12rem)] md:overflow-y-auto md:p-5 md:pr-2">
         <div className="flex items-start gap-4">
           <Checkbox
             checked={isSelected}

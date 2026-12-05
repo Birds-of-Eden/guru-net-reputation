@@ -551,7 +551,7 @@ export default function TaskList({
         </div>
 
         {/* সার্চ এবং ফিল্টার */}
-        <div className="flex flex-col xl:flex-row mt-5 gap-6 mb-8 items-start px-8">
+        <div className="flex flex-col xl:flex-row mt-5 gap-6 mb-8 items-start px-3 sm:px-8">
           <div className="relative flex-1 w-full">
             <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-violet-400 h-5 w-5" />
             <Input
@@ -600,7 +600,7 @@ export default function TaskList({
             onValueChange={handleTabChange}
             className="w-full mb-8"
           >
-            <TabsList className="grid w-full grid-cols-6 h-14 bg-linear-to-r from-violet-50 to-purple-50 dark:from-violet-900/20 dark:to-purple-900/20 border-2 border-violet-200 dark:border-violet-700 rounded-2xl p-1">
+            <TabsList className="grid h-auto w-full grid-cols-2 sm:grid-cols-3 xl:h-14 xl:grid-cols-6 bg-linear-to-r from-violet-50 to-purple-50 dark:from-violet-900/20 dark:to-purple-900/20 border-2 border-violet-200 dark:border-violet-700 rounded-2xl p-1">
               <TabsTrigger
                 value="today"
                 className="flex items-center gap-2 rounded-xl text-base font-semibold data-[state=active]:bg-linear-to-r data-[state=active]:from-violet-600 data-[state=active]:via-purple-600 data-[state=active]:to-pink-600 data-[state=active]:text-white transition-all duration-300"

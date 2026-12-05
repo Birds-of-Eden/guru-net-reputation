@@ -201,7 +201,7 @@ export function AdminDashboard() {
   if (loading) return <DashboardSkeleton />;
   if (error)
     return (
-      <div className="space-y-8 p-6 bg-linear-to-br from-slate-50 to-blue-50 min-h-screen dark:from-background dark:to-blue-950/40">
+      <div className="space-y-8 p-3 sm:p-6 bg-linear-to-br from-slate-50 to-blue-50 min-h-screen dark:from-background dark:to-blue-950/40">
         <Card className="border-0 shadow-lg rounded-2xl bg-linear-to-br from-rose-50 to-red-50 dark:from-rose-950/40 dark:to-red-950/40">
           <CardContent className="p-6">
             <div className="flex items-start gap-3">
@@ -221,9 +221,9 @@ export function AdminDashboard() {
   if (!dashboardData) return <DashboardSkeleton />;
 
   return (
-    <div className="space-y-8 p-6 bg-linear-to-br from-slate-50 to-blue-50 min-h-screen dark:from-background dark:to-blue-950/40">
+    <div className="space-y-8 p-3 sm:p-6 bg-linear-to-br from-slate-50 to-blue-50 min-h-screen dark:from-background dark:to-blue-950/40">
       {/* Header */}
-      <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+      <div className="flex flex-col xl:flex-row justify-between items-start xl:items-center gap-4">
         <div>
           <div>
             <h2 className="text-4xl font-extrabold tracking-tight bg-linear-to-r from-blue-700 via-indigo-700 to-purple-700 bg-clip-text text-transparent dark:from-blue-400 dark:via-indigo-400 dark:to-purple-400">
@@ -236,7 +236,7 @@ export function AdminDashboard() {
           </div>
         </div>
 
-        <div className="flex flex-col sm:flex-row gap-3 items-start sm:items-center w-full md:w-auto">
+        <div className="flex flex-col sm:flex-row gap-3 items-start sm:items-center w-full xl:w-auto">
           <Select defaultValue={timeRange} onValueChange={setTimeRange}>
             <SelectTrigger className="w-full sm:w-[180px] border-slate-300 bg-white/80 backdrop-blur dark:border-border dark:bg-card/80">
               <SelectValue placeholder="Select time range" />
@@ -295,7 +295,7 @@ export function AdminDashboard() {
 
       {/* Tabs */}
       <Tabs defaultValue="tasks" className="space-y-6">
-        <TabsList className="grid w-full grid-cols-6 bg-linear-to-br from-white/90 to-slate-50/90 backdrop-blur-md shadow-lg border border-white/20 rounded-2xl p-1.5 gap-2 dark:from-card/90 dark:to-background/90 dark:border-border/20">
+        <TabsList className="grid h-auto w-full grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 bg-linear-to-br from-white/90 to-slate-50/90 backdrop-blur-md shadow-lg border border-white/20 rounded-2xl p-1.5 gap-2 dark:from-card/90 dark:to-background/90 dark:border-border/20">
           <TabsTrigger
             value="tasks"
             className="rounded-xl data-[state=active]:bg-linear-to-br data-[state=active]:from-blue-500 data-[state=active]:to-indigo-500 data-[state=active]:text-white data-[state=active]:shadow-lg transition-all duration-300 hover:scale-105 font-medium"
@@ -533,12 +533,12 @@ export function AdminDashboard() {
                     return (
                       <div
                         key={task.id}
-                        className="flex items-center justify-between p-4 rounded-xl border border-slate-100 hover:border-slate-200 hover:bg-slate-50 transition-all duration-200 dark:border-border dark:hover:border-border dark:hover:bg-muted/40"
+                        className="flex flex-col items-start gap-2 rounded-xl border border-slate-100 p-3 sm:flex-row sm:items-center sm:justify-between sm:p-4 hover:border-slate-200 hover:bg-slate-50 transition-all duration-200 dark:border-border dark:hover:border-border dark:hover:bg-muted/40"
                       >
-                        <div className="flex items-center gap-3">
+                        <div className="flex min-w-0 items-center gap-3">
                           <div
                             className={cn(
-                              "h-10 w-10 rounded-full flex items-center justify-center shadow-inner",
+                              "size-10 shrink-0 rounded-full flex items-center justify-center shadow-inner",
                               isCompleted
                                 ? "bg-emerald-100 text-emerald-600 dark:bg-emerald-900/40 dark:text-emerald-400"
                                 : isInProgress
@@ -558,7 +558,7 @@ export function AdminDashboard() {
                           </div>
                           <div>
                             <p
-                              className="font-medium text-slate-800 [&_a]:text-blue-600 [&_a]:underline [&_a:hover]:text-blue-800 dark:text-foreground dark:[&_a]:text-blue-400 dark:[&_a:hover]:text-blue-300"
+                              className="wrap-anywhere font-medium text-slate-800 [&_a]:text-blue-600 [&_a]:underline [&_a:hover]:text-blue-800 dark:text-foreground dark:[&_a]:text-blue-400 dark:[&_a:hover]:text-blue-300"
                               dangerouslySetInnerHTML={{
                                 __html: sanitizeHtml(
                                   truncateToWords(task.name),
@@ -584,7 +584,7 @@ export function AdminDashboard() {
                             </div>
                           </div>
                         </div>
-                        <div className="flex items-center gap-2">
+                        <div className="flex flex-wrap items-center gap-2">
                           <Badge
                             variant="outline"
                             className={cn(
@@ -697,7 +697,7 @@ export function AdminDashboard() {
                       key={c.id}
                       className="flex items-center justify-between p-3 rounded-lg hover:bg-slate-100/60 transition-colors dark:hover:bg-muted/60"
                     >
-                      <div className="flex items-center gap-3">
+                      <div className="flex min-w-0 items-center gap-3">
                         <Avatar className="h-10 w-10 border-2 border-white shadow-sm dark:border-border">
                           {c.avatar ? (
                             <AvatarImage src={toDisplayImageUrl(c.avatar)} alt={c.name} />
@@ -1055,7 +1055,7 @@ export function AdminDashboard() {
                       key={u.id}
                       className="flex items-center justify-between p-3 rounded-lg hover:bg-slate-100/60 transition-colors dark:hover:bg-muted/60"
                     >
-                      <div className="flex items-center gap-3">
+                      <div className="flex min-w-0 items-center gap-3">
                         <Avatar className="h-10 w-10 border-2 border-white shadow-sm dark:border-border">
                           {u.image ? (
                             <AvatarImage
@@ -1174,13 +1174,13 @@ function MetricCard({
 /* -------------------- Skeleton -------------------- */
 function DashboardSkeleton() {
   return (
-    <div className="space-y-8 p-6 bg-linear-to-br from-slate-50 to-blue-50 min-h-screen dark:from-background dark:to-blue-950/40">
-      <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+    <div className="space-y-8 p-3 sm:p-6 bg-linear-to-br from-slate-50 to-blue-50 min-h-screen dark:from-background dark:to-blue-950/40">
+      <div className="flex flex-col xl:flex-row justify-between items-start xl:items-center gap-4">
         <div>
-          <Skeleton className="h-9 w-64 mb-2" />
-          <Skeleton className="h-4 w-80" />
+          <Skeleton className="mb-2 h-9 w-64 max-w-full" />
+          <Skeleton className="h-4 w-80 max-w-full" />
         </div>
-        <div className="flex flex-col sm:flex-row gap-3 items-start sm:items-center w-full md:w-auto">
+        <div className="flex flex-col sm:flex-row gap-3 items-start sm:items-center w-full xl:w-auto">
           <div className="flex gap-2">
             <Skeleton className="h-9 w-32" />
             <Skeleton className="h-9 w-36" />
@@ -1213,7 +1213,7 @@ function DashboardSkeleton() {
           >
             <CardHeader className="border-b border-slate-200/70 py-5 dark:border-border/70">
               <Skeleton className="h-5 w-48 mb-2" />
-              <Skeleton className="h-4 w-64" />
+              <Skeleton className="h-4 w-64 max-w-full" />
             </CardHeader>
             <CardContent className="pt-6">
               <div className="space-y-5">

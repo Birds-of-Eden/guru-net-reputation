@@ -404,7 +404,7 @@ export default function MonthlyAgentPackageMatrix({
       <div className="mx-auto space-y-6">
         {/* Header */}
         <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-          <div className="space-y-2">
+          <div className="min-w-0 max-w-full space-y-2">
             <div className="flex items-center gap-3">
               <div className="p-2 bg-blue-600 rounded-lg shadow-sm">
                 <BarChart3 className="h-6 w-6 text-white" />
@@ -449,7 +449,7 @@ export default function MonthlyAgentPackageMatrix({
           <div className="grid grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4">
             <Card className="bg-white/80 backdrop-blur-sm border-slate-200 shadow-sm dark:bg-card/80 dark:border-border">
               <CardContent className="p-3 sm:p-4">
-                <div className="flex items-center justify-between">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <p className="text-xs sm:text-sm font-medium text-slate-600 dark:text-muted-foreground">
                       Total Agents
@@ -464,7 +464,7 @@ export default function MonthlyAgentPackageMatrix({
             </Card>
             <Card className="bg-white/80 backdrop-blur-sm border-slate-200 shadow-sm dark:bg-card/80 dark:border-border">
               <CardContent className="p-3 sm:p-4">
-                <div className="flex items-center justify-between">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <p className="text-xs sm:text-sm font-medium text-slate-600 dark:text-muted-foreground">
                       Total Tasks
@@ -479,7 +479,7 @@ export default function MonthlyAgentPackageMatrix({
             </Card>
             <Card className="bg-white/80 backdrop-blur-sm border-slate-200 shadow-sm dark:bg-card/80 dark:border-border">
               <CardContent className="p-3 sm:p-4">
-                <div className="flex items-center justify-between">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <p className="text-xs sm:text-sm font-medium text-slate-600 dark:text-muted-foreground">
                       Posts Completed
@@ -506,7 +506,7 @@ export default function MonthlyAgentPackageMatrix({
                   className="bg-white/80 backdrop-blur-sm border-slate-200 shadow-sm dark:bg-card/80 dark:border-border"
                 >
                   <CardContent className="p-3 sm:p-4">
-                    <div className="flex items-center justify-between">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="space-y-2 flex-1">
                         <Skeleton className="h-3 w-16" />
                         <Skeleton className="h-6 w-12" />
@@ -528,8 +528,8 @@ export default function MonthlyAgentPackageMatrix({
               {/* Matrix Table Skeleton */}
               <Card className="bg-white/90 backdrop-blur-sm border-slate-200 shadow-sm dark:bg-card/90 dark:border-border">
                 <CardHeader className="pb-4">
-                  <div className="flex items-center justify-between">
-                    <div className="space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="min-w-0 max-w-full space-y-2">
                       <Skeleton className="h-6 w-48" />
                       <Skeleton className="h-4 w-64" />
                     </div>
@@ -538,7 +538,7 @@ export default function MonthlyAgentPackageMatrix({
                 </CardHeader>
                 <CardContent>
                   {/* Table Header */}
-                  <div className="grid grid-cols-4 gap-4 pb-3 border-b">
+                  <div className="grid grid-cols-4 gap-2 sm:gap-4 pb-3 border-b">
                     <Skeleton className="h-4 w-20" />
                     <Skeleton className="h-4 w-16" />
                     <Skeleton className="h-4 w-16" />
@@ -548,7 +548,7 @@ export default function MonthlyAgentPackageMatrix({
                   {/* Table Rows */}
                   <div className="space-y-3 mt-4">
                     {Array.from({ length: 8 }).map((_, i) => (
-                      <div key={i} className="grid grid-cols-4 gap-4 py-2">
+                      <div key={i} className="grid grid-cols-4 gap-2 sm:gap-4 py-2">
                         <Skeleton className="h-4 w-24" />
                         <Skeleton className="h-4 w-8" />
                         <Skeleton className="h-4 w-8" />
@@ -589,7 +589,7 @@ export default function MonthlyAgentPackageMatrix({
             onValueChange={(v) => setActiveView(v as any)}
             className="space-y-4 sm:space-y-6"
           >
-            <TabsList className="bg-white/80 backdrop-blur-sm border border-slate-200 p-1 rounded-lg shadow-sm w-full sm:w-auto dark:bg-card/80 dark:border-border">
+            <TabsList className="bg-white/80 backdrop-blur-sm border border-slate-200 p-1 rounded-lg shadow-sm h-auto w-full flex-wrap sm:w-auto dark:bg-card/80 dark:border-border">
               <TabsTrigger
                 value="table"
                 className="flex items-center gap-2 data-[state=active]:bg-blue-600 data-[state=active]:text-white rounded-md transition-all duration-200 flex-1 sm:flex-none px-3 py-2"
@@ -624,7 +624,7 @@ export default function MonthlyAgentPackageMatrix({
                 </CardHeader>
                 <CardContent className="p-0">
                   <div className="rounded-lg border border-slate-200 overflow-hidden dark:border-border">
-                    <div className="overflow-x-auto">
+                    <div className="max-w-full overflow-x-auto" tabIndex={0} role="region" aria-label="Monthly activity table">
                       <table className="w-full text-sm">
                         <thead>
                           <tr className="bg-linear-to-r from-slate-100 to-slate-50 border-b border-slate-200 dark:from-background dark:to-background dark:border-border">
@@ -822,7 +822,7 @@ export default function MonthlyAgentPackageMatrix({
                         key={agent.agent}
                         className="p-4 sm:p-5 bg-white border-slate-200 shadow-sm hover:shadow-md transition-all duration-200 hover:border-blue-200 dark:bg-card dark:border-border dark:hover:border-blue-800"
                       >
-                        <div className="flex items-center justify-between mb-3 sm:mb-4">
+                        <div className="flex flex-wrap items-center justify-between gap-2 mb-3 sm:mb-4">
                           <h3 className="font-semibold text-slate-800 text-base sm:text-lg dark:text-foreground">
                             {agent.agent}
                           </h3>

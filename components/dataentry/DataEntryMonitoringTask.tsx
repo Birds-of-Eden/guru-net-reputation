@@ -406,7 +406,7 @@ export default function SheetBuilderDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="w-[95vw] h-[85vh] p-0 overflow-hidden rounded-2xl flex flex-col">
+      <DialogContent className="w-[95vw] h-[85dvh] p-0 overflow-y-auto rounded-2xl flex flex-col">
         {/* Ribbon */}
         <header className="sticky top-0 z-10 border-b border-gray-300 bg-[#F3F3F3] dark:border-border">
           <div className="px-4 py-1 flex items-center justify-between border-b border-gray-300 bg-white dark:border-border dark:bg-card">
@@ -436,7 +436,7 @@ export default function SheetBuilderDialog({
         </header>
 
         {/* Quick Access Toolbar */}
-        <div className="px-4 py-2 flex items-center gap-2 bg-[#F3F3F3]">
+        <div className="px-3 py-2 flex flex-wrap items-center gap-2 sm:px-4 bg-[#F3F3F3]">
           {!readOnly && (
             <>
               <Button
@@ -562,7 +562,7 @@ export default function SheetBuilderDialog({
         </div>
 
         {/* Grid */}
-        <main className="px-4 py-4 flex-1 overflow-auto bg-[#F3F3F3]">
+        <main className="min-h-40 flex-1 overflow-auto px-3 py-3 sm:p-4 bg-[#F3F3F3]">
           {!active ? (
             <div className="flex flex-col items-center justify-center h-96 bg-white border border-gray-300 rounded-lg dark:bg-card dark:border-border">
               <div className="text-gray-500 text-lg mb-4 dark:text-muted-foreground">
@@ -674,7 +674,7 @@ export default function SheetBuilderDialog({
 
           {/* Status bar */}
           {active && (
-            <div className="mt-2 flex items-center justify-between text-xs text-gray-600 dark:text-muted-foreground">
+            <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-gray-600 dark:text-muted-foreground">
               <div>Ready</div>
               <div className="flex items-center gap-4">
                 <span>Sheets: {sections.length}</span>

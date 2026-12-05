@@ -1072,7 +1072,7 @@ export default function TaskDistributionForClient() {
   return (
     <div className="min-h-screen bg-linear-to-br from-violet-50 via-indigo-50 to-purple-50 dark:from-violet-950/40 dark:via-indigo-950/40 dark:to-purple-950/40">
       <div className="mx-auto">
-        <Card className="shadow-2xl border-0 bg-linear-to-br from-white via-purple-50/30 to-indigo-50/40 overflow-hidden flex flex-col h-[calc(100vh-3.5rem)] max-h-[calc(100vh-3.5rem)] dark:from-card dark:via-purple-950/40 dark:to-indigo-950/40">
+        <Card className="shadow-2xl border-0 bg-linear-to-br from-white via-purple-50/30 to-indigo-50/40 overflow-hidden flex flex-col lg:h-[calc(100dvh-var(--app-header-height))] lg:max-h-[calc(100dvh-var(--app-header-height))] dark:from-card dark:via-purple-950/40 dark:to-indigo-950/40">
           <CardHeader className="relative bg-linear-to-r from-slate-50 to-slate-100 dark:from-slate-800 dark:to-slate-900 p-6 rounded-t-2xl border-b border-slate-200 dark:border-slate-700">
             {/* Subtle background accent */}
             <div className="pointer-events-none absolute inset-0 opacity-40">

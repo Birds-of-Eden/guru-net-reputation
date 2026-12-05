@@ -373,9 +373,9 @@ export default function TasksPage() {
       <div className="py-8 px-4 md:px-6">
         {/* Header Skeleton */}
         <div className="bg-white dark:bg-slate-900 p-6 rounded-2xl shadow-lg mb-8 border border-slate-200/60 dark:border-slate-700/60">
-          <div className="flex items-center justify-between mb-6">
+          <div className="flex flex-col items-start gap-4 mb-6 xl:flex-row xl:items-center xl:justify-between">
             <div className="h-8 w-48 bg-gray-200 rounded animate-pulse dark:bg-muted"></div>
-            <div className="flex gap-6">
+            <div className="flex flex-wrap gap-2 sm:gap-4">
               <div className="h-16 w-24 bg-gray-200 rounded animate-pulse dark:bg-muted"></div>
               <div className="h-16 w-24 bg-gray-200 rounded animate-pulse dark:bg-muted"></div>
               <div className="h-16 w-24 bg-gray-200 rounded animate-pulse dark:bg-muted"></div>
@@ -383,8 +383,8 @@ export default function TasksPage() {
               <div className="h-16 w-24 bg-gray-200 rounded animate-pulse dark:bg-muted"></div>
             </div>
           </div>
-          <div className="flex gap-4 mb-6">
-            <div className="h-10 w-64 bg-gray-200 rounded animate-pulse dark:bg-muted"></div>
+          <div className="flex flex-wrap gap-3 mb-6">
+            <div className="h-10 w-64 max-w-full bg-gray-200 rounded animate-pulse dark:bg-muted"></div>
             <div className="h-10 w-32 bg-gray-200 rounded animate-pulse dark:bg-muted"></div>
             <div className="h-10 w-32 bg-gray-200 rounded animate-pulse dark:bg-muted"></div>
           </div>

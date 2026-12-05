@@ -72,6 +72,12 @@ export default function ChatPage() {
   } = useConversations();
 
   const [activeId, setActiveId] = useState<string | null>(null);
+  const [showConversation, setShowConversation] = useState(false);
+
+  function openConversation(id: string) {
+    setActiveId(id);
+    setShowConversation(true);
+  }
   const { messages } = useMessages(activeId ?? undefined);
 
   // 🔎 search state
@@ -101,7 +107,7 @@ export default function ChatPage() {
     if (!otherId) return;
     const conv = await createConversation({ type: "dm", memberIds: [otherId] });
     await refetchConvos();
-    setActiveId(conv.id);
+    openConversation(conv.id);
   }
 
   // Group creation modal state
@@ -137,7 +143,7 @@ export default function ChatPage() {
       setGroupError(null);
       setSelectedMembers(new Set());
       await refetchConvos();
-      setActiveId(conv.id);
+      openConversation(conv.id);
     } catch (e) {
       setGroupError("Failed to create group. Please try again.");
     }
@@ -149,7 +155,7 @@ export default function ChatPage() {
       setOpening(userId);
       const { id } = await openDM(userId);
       await refetchConvos();
-      setActiveId(id);
+      openConversation(id);
     } finally {
       setOpening(null);
     }
@@ -163,22 +169,22 @@ export default function ChatPage() {
       setOpeningTeam(true);
       const { id } = await openTeam(selectedTeamId);
       await refetchConvos();
-      setActiveId(id);
+      openConversation(id);
     } finally {
       setOpeningTeam(false);
     }
   }
 
   return (
-    <div className="flex h-[calc(100vh-64px)]">
+    <div className="flex h-[calc(100dvh-var(--app-header-height)-var(--app-topbar-height))]">
       {/* Sidebar */}
-      <aside className="w-80 border-r border-gray-200 p-3 flex flex-col gap-4 dark:border-border">
+      <aside className={`w-full min-w-0 flex-col gap-4 overflow-y-auto p-3 lg:flex lg:w-72 lg:shrink-0 lg:border-r lg:border-gray-200 xl:w-80 dark:lg:border-border ${showConversation ? "hidden" : "flex"}`}>
         {/* Team Chat Controls */}
         <div className="space-y-2">
           <div className="text-xs font-semibold text-gray-700 dark:text-foreground">Team Chat</div>
           <div className="flex gap-2">
             <select
-              className="flex-1 border rounded px-2 py-1 text-sm"
+              className="min-w-0 flex-1 border rounded px-2 py-1 text-sm"
               value={selectedTeamId}
               onChange={(e) => setSelectedTeamId(e.target.value)}
             >
@@ -243,12 +249,12 @@ export default function ChatPage() {
                   <li key={c.id}>
                     <button
                       type="button"
-                      onClick={() => setActiveId(c.id)}
+                      onClick={() => openConversation(c.id)}
                       className={`w-full text-left px-3 py-2 rounded hover:bg-gray-100 dark:hover:bg-muted ${activeId === c.id ? "bg-gray-100 dark:bg-muted" : ""
                         }`}
                     >
                       <div className="flex items-center justify-between">
-                        <span className="font-medium">{title}</span>
+                        <span className="min-w-0 break-all font-medium">{title}</span>
                         {c.unreadCount > 0 && (
                           <span className="ml-2 inline-flex items-center justify-center text-xs px-2 py-0.5 rounded-full bg-emerald-600 text-white">
                             {c.unreadCount}
@@ -362,7 +368,12 @@ export default function ChatPage() {
       </aside>
 
       {/* Right: Chat window */}
-      <section className="flex-1 flex flex-col">
+      <section className={`min-h-0 min-w-0 flex-1 flex-col lg:flex ${showConversation ? "flex" : "hidden"}`}>
+        {activeId && (
+          <button type="button" className="shrink-0 border-b px-4 py-2 text-left text-sm font-medium lg:hidden" onClick={() => setShowConversation(false)}>
+            &larr; Conversations
+          </button>
+        )}
         {!activeId ? (
           <div className="h-full grid place-items-center text-gray-500 dark:text-muted-foreground">
             Select a conversation or start a DM from People

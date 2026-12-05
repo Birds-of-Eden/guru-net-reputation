@@ -238,9 +238,9 @@ export default function Notifications({
     <Card className="border-0 shadow-md">
       <CardHeader>
         <div className="flex flex-col gap-4">
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <CardTitle className="text-2xl">Notifications</CardTitle>
-            <div className="flex gap-2">
+            <div className="flex flex-wrap gap-2">
               <Button
                 variant={
                   showFilters || hasActiveFilters ? "default" : "outline"
@@ -390,17 +390,17 @@ export default function Notifications({
                 <Skeleton className="h-4 w-24 mb-2" />
                 <div className="divide-y rounded-lg border">
                   {Array.from({ length: 3 }).map((_, itemIndex) => (
-                    <div key={`skeleton-item-${itemIndex}`} className="p-3 flex items-start justify-between">
-                      <div className="pr-3 flex-1 space-y-2">
+                    <div key={`skeleton-item-${itemIndex}`} className="flex flex-col items-start gap-2 p-3 sm:flex-row sm:justify-between">
+                      <div className="w-full min-w-0 flex-1 space-y-2">
                         <Skeleton className="h-4 w-full" />
                         <Skeleton className="h-4 w-3/4" />
                         <Skeleton className="h-3 w-32" />
-                        <div className="flex gap-2 mt-1">
+                        <div className="flex flex-wrap gap-2 mt-1">
                           <Skeleton className="h-5 w-20 rounded-full" />
                           <Skeleton className="h-5 w-24 rounded-full" />
                         </div>
                       </div>
-                      <div className="flex gap-2">
+                      <div className="flex flex-wrap gap-2">
                         <Skeleton className="h-8 w-20 rounded" />
                         <Skeleton className="h-8 w-16 rounded" />
                       </div>
@@ -427,26 +427,26 @@ export default function Notifications({
                 {items.map((n: NotificationItem) => (
                   <div
                     key={n.id}
-                    className={`p-3 flex items-start justify-between ${
+                    className={`flex flex-col items-start gap-2 p-3 sm:flex-row sm:justify-between ${
                       n.isRead ? "" : "bg-blue-50/60 dark:bg-blue-950/40"
                     }`}
                   >
-                    <div className="pr-3">
+                    <div className="min-w-0 flex-1 wrap-anywhere">
                       <div className="text-sm">{truncateWords(htmlToText(n.message), 20)}</div>
                       <div className="text-xs text-gray-500 mt-1 dark:text-muted-foreground">
                         {new Date(n.createdAt).toLocaleString()}
                       </div>
-                      <div className="mt-1">
+                      <div className="mt-1 flex flex-wrap gap-1">
                         <Badge variant="outline">{n.type}</Badge>
                         {n.taskId && (
-                          <Badge className="ml-2" variant="secondary">
+                          <Badge variant="secondary">
                             task: {String(n.taskId).slice(0, 6)}…
                           </Badge>
                         )}
                       </div>
                       
                     </div>
-                    <div className="flex gap-2">
+                    <div className="flex flex-wrap gap-2">
                       {!n.isRead && (
                         <Button
                           size="sm"
@@ -477,8 +477,8 @@ export default function Notifications({
           ))}
 
         {pagination && pagination.totalPages > 1 && !isLoading && (
-          <div className="flex items-center justify-between pt-4 mt-6 border-t">
-            <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-4 mt-6 border-t">
+            <div className="flex flex-wrap items-center gap-2">
               <Button
                 onClick={() => handlePageChange(currentPage - 1)}
                 disabled={!pagination.hasPrevPage}
@@ -488,7 +488,7 @@ export default function Notifications({
                 Previous
               </Button>
 
-              <div className="flex items-center gap-1">
+              <div className="flex flex-wrap items-center gap-1">
                 {pageNumbers.map((page, index) => (
                   <Button
                     key={index}

@@ -27,6 +27,7 @@ import {
   ClipboardPaste,
   Copy,
   Eraser,
+  Pencil,
   Plus,
   Redo2,
   Scissors,
@@ -861,8 +862,8 @@ export function SpreadsheetEditor({
     const W = 240;
     const H = 400;
     setMenu({
-      x: Math.min(e.clientX, window.innerWidth - W - 8),
-      y: Math.min(e.clientY, window.innerHeight - H - 8),
+      x: Math.max(8, Math.min(e.clientX, window.innerWidth - W - 8)),
+      y: Math.max(8, Math.min(e.clientY, window.innerHeight - H - 8)),
     });
   };
 
@@ -1147,6 +1148,15 @@ export function SpreadsheetEditor({
         >
           <Eraser className="h-4 w-4" /> Clear
         </Button>
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          className={cn(toolbarBtn, "md:hidden")}
+          onClick={() => startEdit()}
+        >
+          <Pencil className="h-4 w-4" /> Edit cell
+        </Button>
         <div className="flex-1" />
         <span className="text-xs text-slate-500 lg:hidden dark:text-slate-400">
           {rowCount}×{colCount}
@@ -1197,7 +1207,9 @@ export function SpreadsheetEditor({
         ref={gridRef}
         tabIndex={0}
         onKeyDown={onGridKeyDown}
-        className="relative overflow-auto outline-none"
+        className="relative max-w-full overflow-auto outline-none"
+        role="region"
+        aria-label="Spreadsheet cells"
         style={{
           maxHeight,
           scrollPaddingTop: 58,
@@ -1402,7 +1414,7 @@ export function SpreadsheetEditor({
       {/* Context menu (portaled to body so it isn't trapped by `isolate`) */}
       {menu && createPortal(
         <div
-          className="fixed z-50 w-60 rounded-md border border-slate-200 bg-white py-1 text-sm shadow-lg dark:border-slate-700 dark:bg-slate-900"
+          className="fixed z-50 max-h-[calc(100dvh-1rem)] w-60 max-w-[calc(100vw-1rem)] overflow-y-auto rounded-md border border-slate-200 bg-white py-1 text-sm shadow-lg dark:border-slate-700 dark:bg-slate-900"
           style={{ left: menu.x, top: menu.y }}
           onMouseDown={(e) => e.stopPropagation()}
           onContextMenu={(e) => e.preventDefault()}

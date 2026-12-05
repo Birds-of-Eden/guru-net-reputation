@@ -63,7 +63,7 @@ export default function TrackDevelopment() {
         <motion.div
           whileHover={{ scale: 1.03 }}
           transition={{ type: "spring", stiffness: 200 }}
-          className="inline-block"
+          className="inline-block max-w-full"
         >
           <Image
             src={baseline}
@@ -71,14 +71,14 @@ export default function TrackDevelopment() {
             width={600}
             height={400}
             priority
-            className="rounded-2xl border border-indigo-100 shadow-lg cursor-pointer dark:border-indigo-800"
+            className="h-auto max-w-full rounded-2xl border border-indigo-100 shadow-lg cursor-pointer dark:border-indigo-800"
             onClick={() => setPreview(baseline)}
           />
         </motion.div>
       </motion.div>
 
       {/* Timeline */}
-      <div className="relative grid md:grid-cols-[1fr_auto_1fr] gap-10">
+      <div className="relative grid min-w-0 grid-cols-1 gap-8 lg:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] lg:gap-10">
         {/* Left - Previous */}
         <section>
           <h3 className="text-center text-lg font-semibold text-indigo-600 mb-6 dark:text-indigo-400">
@@ -97,7 +97,7 @@ export default function TrackDevelopment() {
                 <p className="text-sm font-semibold text-gray-700 dark:text-gray-300">
                   {month}
                 </p>
-                <div className="flex gap-3 mt-2">
+                <div className="mt-2 grid w-full max-w-[452px] grid-cols-2 gap-2 sm:gap-3">
                   {[prev1[i], prev2[i]].map((src) => (
                     <Image
                       key={src}
@@ -107,7 +107,7 @@ export default function TrackDevelopment() {
                       height={150}
                       loading="lazy"
                       onClick={() => setPreview(src)}
-                      className="rounded-lg border border-gray-200 shadow-sm cursor-pointer transition-transform duration-300 hover:scale-[1.07] dark:border-border"
+                      className="h-auto w-full min-w-0 rounded-lg border border-gray-200 shadow-sm cursor-pointer transition-transform duration-300 hover:scale-[1.07] dark:border-border"
                     />
                   ))}
                 </div>
@@ -117,7 +117,7 @@ export default function TrackDevelopment() {
         </section>
 
         {/* Center - Smooth Tracker */}
-        <div className="hidden md:flex flex-col items-center relative">
+        <div className="hidden lg:flex flex-col items-center relative">
           <div className="h-full w-[3px] bg-linear-to-b from-indigo-400 via-blue-500 to-emerald-400 rounded-full relative overflow-hidden">
             {months.map((m, i) => (
               <motion.div
@@ -155,7 +155,7 @@ export default function TrackDevelopment() {
                 <p className="text-sm font-semibold text-gray-700 dark:text-gray-300">
                   {month}
                 </p>
-                <div className="flex gap-3 mt-2">
+                <div className="mt-2 grid w-full max-w-[452px] grid-cols-2 gap-2 sm:gap-3">
                   {[curr1[i], curr2[i]].map((src) => (
                     <Image
                       key={src}
@@ -165,7 +165,7 @@ export default function TrackDevelopment() {
                       height={150}
                       loading="lazy"
                       onClick={() => setPreview(src)}
-                      className="rounded-lg border border-gray-200 shadow-sm cursor-pointer transition-transform duration-300 hover:scale-[1.07] dark:border-border"
+                      className="h-auto w-full min-w-0 rounded-lg border border-gray-200 shadow-sm cursor-pointer transition-transform duration-300 hover:scale-[1.07] dark:border-border"
                     />
                   ))}
                 </div>

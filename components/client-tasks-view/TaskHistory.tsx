@@ -241,7 +241,7 @@ export default function TaskHistory({ rows }: { rows: TaskHistoryRow[] }) {
             </p>
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-3">
             {areFiltersActive && (
               <button
                 onClick={clearAllFilters}
@@ -424,7 +424,7 @@ export default function TaskHistory({ rows }: { rows: TaskHistoryRow[] }) {
       )}
 
       {/* Summary Cards - Use a clean card elevation */}
-      <div className="mb-8 grid grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="mb-8 grid grid-cols-1 gap-4 min-[400px]:grid-cols-2 xl:grid-cols-4">
         <div className="rounded-xl border border-gray-200 bg-white p-5 shadow-md hover:shadow-lg transition-shadow duration-300 dark:border-border dark:bg-card">
           <div className="flex items-center">
             <div className="rounded-xl bg-indigo-100 p-3 mr-4 dark:bg-indigo-900/40">
@@ -491,7 +491,7 @@ export default function TaskHistory({ rows }: { rows: TaskHistoryRow[] }) {
       </div>
 
       {/* Table - Minimalist and clear */}
-      <div className="overflow-x-auto rounded-xl border border-gray-200 shadow-xl dark:border-border">
+      <div className="max-w-full overflow-x-auto rounded-xl border border-gray-200 shadow-xl dark:border-border" tabIndex={0} role="region" aria-label="Task history table">
         <table className="min-w-full divide-y divide-gray-200 dark:divide-border">
           <thead className="bg-gray-100 sticky top-0 z-10 dark:bg-muted">
             <tr>
@@ -601,7 +601,7 @@ export default function TaskHistory({ rows }: { rows: TaskHistoryRow[] }) {
       </div>
 
       {/* Footer / Info Bar */}
-      <div className="mt-3 flex justify-between items-center text-xs text-gray-500 px-1 dark:text-muted-foreground">
+      <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs text-gray-500 px-1 dark:text-muted-foreground">
         <div className="flex flex-wrap gap-x-4 gap-y-1">
           <span className="font-medium text-gray-600 dark:text-muted-foreground">Time Delta Key:</span>
           <span className="text-green-700 font-medium dark:text-green-300">− Time Saved</span>

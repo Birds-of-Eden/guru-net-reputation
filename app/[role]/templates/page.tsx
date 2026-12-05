@@ -154,7 +154,7 @@ export default function TemplatesPage() {
   }
 
   return (
-    <div className="container mx-auto py-8">
+    <div className="mx-auto w-full max-w-screen-2xl px-3 py-6 sm:px-6 sm:py-8">
       <div className="flex flex-col space-y-6">
         <div className="flex flex-col space-y-4 md:flex-row md:items-center md:justify-between md:space-y-0">
           <div>
@@ -200,7 +200,7 @@ export default function TemplatesPage() {
         </div>
 
         {loading ? (
-          <div className={viewMode === 'grid' ? 'grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3' : 'space-y-4'}>
+          <div className={viewMode === 'grid' ? 'grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3' : 'space-y-4'}>
             {[...Array(6)].map((_, i) => (
               viewMode === 'grid' ? (
                 <Card key={i}>
@@ -211,9 +211,9 @@ export default function TemplatesPage() {
                     <Skeleton className="h-4 w-full mb-2" />
                     <Skeleton className="h-4 w-5/6" />
                   </CardContent>
-                  <CardFooter className="flex justify-between">
+                  <CardFooter className="flex flex-wrap justify-between gap-2">
                     <Skeleton className="h-4 w-16" />
-                    <div className="flex space-x-2">
+                    <div className="flex min-w-0 flex-wrap gap-2">
                       <Skeleton className="h-9 w-9 rounded-md" />
                       <Skeleton className="h-9 w-9 rounded-md" />
                     </div>
@@ -226,14 +226,14 @@ export default function TemplatesPage() {
           </div>
         ) : filteredTemplates.length > 0 ? (
           viewMode === 'grid' ? (
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
               {filteredTemplates.map((template) => (
                 <Card key={template.id} className="hover:shadow-md transition-shadow">
                   <CardHeader>
                     <CardTitle className="text-lg">
                       <button
                         onClick={() => handleView(template.id)}
-                        className="hover:underline text-left"
+                        className="wrap-anywhere text-left hover:underline"
                       >
                         {template.name}
                       </button>
@@ -255,7 +255,7 @@ export default function TemplatesPage() {
                       ))}
                     </div>
                   </CardContent>
-                  <CardFooter className="flex justify-between items-center">
+                  <CardFooter className="flex flex-wrap items-center justify-between gap-2">
                     <Badge
                       variant="outline"
                       className={
@@ -270,7 +270,7 @@ export default function TemplatesPage() {
                     >
                       {getTemplateStatusLabel(template.status)}
                     </Badge>
-                    <div className="flex space-x-2">
+                    <div className="flex min-w-0 flex-wrap gap-2">
                       <Button
                         variant="ghost"
                         size="sm"
@@ -314,7 +314,7 @@ export default function TemplatesPage() {
                       <TableCell className="font-medium">
                         <button
                           onClick={() => handleView(template.id)}
-                          className="hover:underline text-left"
+                          className="wrap-anywhere text-left hover:underline"
                         >
                           {template.name}
                         </button>

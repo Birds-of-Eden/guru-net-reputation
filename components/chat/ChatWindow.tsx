@@ -571,21 +571,21 @@ const ChatWindowComponent = memo(function ChatWindow({
   }, [renameValue, conversationId, mutateConv, globalMutate]);
 
   return (
-    <div className="flex flex-col h-full">
+    <div className="flex h-full min-h-0 min-w-0 flex-col">
       {/* Header */}
-      <div className="border-b px-4 py-2 flex items-center justify-between">
-        <div className="font-semibold">
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b px-3 py-2 sm:px-4">
+        <div className="min-w-0 break-all font-semibold">
           {isDM
             ? `Chat with ${
                 otherUser?.name || otherUser?.email
               }`
             : convDetail?.title || "Conversation"}
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           {/* Search */}
           <BackgroundGradient>
             <button
-              className="px-2 py-1 text-xs rounded bg-transparent text-white inline-flex items-center gap-1"
+              className="min-h-8 px-2 py-1 text-xs rounded bg-transparent text-white inline-flex items-center gap-1"
               onClick={() => setSearchOpen(true)}
               title="Search messages"
             >
@@ -609,7 +609,7 @@ const ChatWindowComponent = memo(function ChatWindow({
           {!isDM && (
             <BackgroundGradient>
               <button
-                className="px-2 py-1 text-xs rounded bg-transparent text-white"
+                className="min-h-8 px-2 py-1 text-xs rounded bg-transparent text-white"
                 onClick={() => setMembersOpen(true)}
               >
                 Members
@@ -620,7 +620,7 @@ const ChatWindowComponent = memo(function ChatWindow({
           {isGroup && (
             <BackgroundGradient>
               <button
-                className="px-2 py-1 text-xs rounded bg-transparent text-white"
+                className="min-h-8 px-2 py-1 text-xs rounded bg-transparent text-white"
                 onClick={() => setRenameOpen(true)}
               >
                 Rename
@@ -631,7 +631,7 @@ const ChatWindowComponent = memo(function ChatWindow({
       </div>
 
       {/* Messages */}
-      <div ref={listRef} className="flex-1 overflow-auto px-4 py-3 space-y-2">
+      <div ref={listRef} className="min-h-0 flex-1 overflow-auto px-3 py-3 space-y-2 sm:px-4">
         <div ref={topSentinel} />
 
         {isLoading && !messages.length && (
@@ -666,9 +666,9 @@ const ChatWindowComponent = memo(function ChatWindow({
       </div>
 
       {/* Composer */}
-      <div className="border-t p-3 flex gap-2">
+      <div className="flex shrink-0 gap-2 border-t px-3 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
         <input
-          className="flex-1 border rounded px-3 py-2 outline-none focus:ring-1 focus:ring-black"
+          className="min-w-0 flex-1 border rounded px-3 py-2 text-base outline-none focus:ring-1 focus:ring-black"
           placeholder="Write a message…"
           value={text}
           onChange={onChange}
@@ -817,7 +817,7 @@ const MembersDialog = memo(function MembersDialog({
           <DialogTitle>Group members</DialogTitle>
         </DialogHeader>
 
-        <div className="grid grid-cols-2 gap-4">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           {/* Current members */}
           <div>
             <div className="text-xs font-semibold text-gray-700 mb-2 dark:text-foreground">Current</div>

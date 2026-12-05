@@ -86,13 +86,13 @@ export function AmCeoClientOverviewHeader({
         Account Manager&apos;s Overview
       </h1>
 
-      <div className="flex flex-wrap items-center gap-4">
+      <div className="flex w-full min-w-0 flex-wrap items-center gap-4 md:w-auto">
         {/* Search */}
-        <div className="relative">
+        <div className="relative w-full sm:w-auto">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400 dark:text-muted-foreground" />
           <Input
             placeholder="Search clients..."
-            className="pl-9 w-64 border-gray-200 focus:border-cyan-500 focus:ring-cyan-500 dark:border-border"
+            className="pl-9 w-full sm:w-64 border-gray-200 focus:border-cyan-500 focus:ring-cyan-500 dark:border-border"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
           />
@@ -100,7 +100,7 @@ export function AmCeoClientOverviewHeader({
 
         {/* Status filter */}
         <Select value={statusFilter ?? "all"} onValueChange={setStatusFilter}>
-          <SelectTrigger className="w-36 border-gray-200 focus:border-cyan-500 focus:ring-cyan-500 dark:border-border">
+          <SelectTrigger className="w-full sm:w-36 border-gray-200 focus:border-cyan-500 focus:ring-cyan-500 dark:border-border">
             <SelectValue placeholder="Filter by status" />
           </SelectTrigger>
           <SelectContent>
@@ -117,7 +117,7 @@ export function AmCeoClientOverviewHeader({
             value={amFilter ?? "all"}
             onValueChange={(v) => setAmFilter(v)}
           >
-            <SelectTrigger className="w-56 border-gray-200 focus:border-cyan-500 focus:ring-cyan-500 dark:border-border">
+            <SelectTrigger className="w-full sm:w-56 border-gray-200 focus:border-cyan-500 focus:ring-cyan-500 dark:border-border">
               <SelectValue placeholder="Filter by account manager" />
             </SelectTrigger>
             <SelectContent>
@@ -133,7 +133,7 @@ export function AmCeoClientOverviewHeader({
 
         {/* Package filter */}
         <Select value={packageFilter ?? "all"} onValueChange={setPackageFilter}>
-          <SelectTrigger className="w-48 border-gray-200 focus:border-cyan-500 focus:ring-cyan-500 dark:border-border">
+          <SelectTrigger className="w-full sm:w-48 border-gray-200 focus:border-cyan-500 focus:ring-cyan-500 dark:border-border">
             <SelectValue placeholder="Filter by package" />
           </SelectTrigger>
           <SelectContent>

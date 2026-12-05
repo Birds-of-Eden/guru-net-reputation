@@ -900,7 +900,7 @@ export default function TaskDistribution() {
               </div>
             </div>
 
-            <div className="w-72">
+            <div className="w-full min-w-0 sm:max-w-72">
               {task.assignedTo ? (
                 <div className="flex items-center space-x-2 p-3 bg-linear-to-r from-emerald-100 via-green-50 to-teal-100 rounded-xl border border-emerald-300 shadow-sm dark:from-emerald-900/40 dark:via-green-950/40 dark:to-teal-900/40 dark:border-emerald-700">
                   <Avatar className="h-7 w-7 ring-2 ring-emerald-400 shadow-sm">

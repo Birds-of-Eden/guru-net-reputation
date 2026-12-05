@@ -102,7 +102,7 @@ export function LoginForm() {
             <img
               src="/birds_of_eden.jpeg"
               alt="Boed-logo"
-              className="w-56 h-56 object-cover rounded-lg shadow-lg hover:scale-105 transition-transform duration-500 ease-out"
+              className="aspect-square w-36 object-cover sm:w-56 rounded-lg shadow-lg hover:scale-105 transition-transform duration-500 ease-out"
             />
           </div>
         </div>

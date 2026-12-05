@@ -55,20 +55,20 @@ export default async function UnifiedLayout({
   // if (segment !== userRole && userRole !== "admin") redirect(`/${userRole}`);
 
   return (
-    <SidebarProvider>
+    <SidebarProvider className="flex-col [--app-topbar-height:3.5rem] md:flex-row md:[--app-topbar-height:0rem]">
       <AppSidebar />
-      <SidebarInset>
+      <SidebarInset className="[--app-header-height:3rem] md:[--app-header-height:4rem]">
         <ImpersonationBanner />
-        <header className="flex h-16 shrink-0 items-center gap-2 transition-[width,height] ease-linear group-has-data-[collapsible=icon]/sidebar-wrapper:h-12">
-          <div className="flex items-center gap-2 px-4">
-            <SidebarTrigger className="-ml-1" />
+        <header className="flex h-(--app-header-height) min-w-0 shrink-0 items-center justify-between gap-2 px-3 transition-[width,height] ease-linear sm:px-4">
+          <div className="flex min-w-0 flex-1 items-center gap-2">
+            <SidebarTrigger className="-ml-1 hidden shrink-0 md:inline-flex" />
             <Separator
               orientation="vertical"
-              className="mr-2 data-[orientation=vertical]:h-4"
+              className="mr-2 hidden shrink-0 data-[orientation=vertical]:h-4 md:block"
             />
             <DynamicBreadcrumb />
           </div>
-          <div className="ml-auto px-4">
+          <div className="shrink-0">
             <ThemeToggle />
           </div>
         </header>

@@ -116,7 +116,7 @@ const MessageBubbleComponent = function MessageBubble({
 
   return (
     <div className={`flex ${mine ? "justify-end" : "justify-start"}`}>
-      <div className="flex items-end gap-2 max-w-[75%]">
+      <div className="flex min-w-0 max-w-[90%] items-end gap-2 sm:max-w-[75%]">
         {!mine && (
           <div
             className="h-7 w-7 rounded-full bg-gray-200 flex items-center justify-center text-[10px] font-medium dark:bg-muted"
@@ -136,7 +136,7 @@ const MessageBubbleComponent = function MessageBubble({
           )}
 
           <div
-            className={`rounded-2xl px-3 py-2 ${
+            className={`rounded-2xl px-3 py-2 [overflow-wrap:anywhere] ${
               mine ? "bg-black text-white" : "bg-gray-100 dark:bg-muted"
             }`}
           >
@@ -225,7 +225,7 @@ const MessageBubbleComponent = function MessageBubble({
           </div>
 
           {/* Reaction bar + Forward button */}
-          <div className="mt-1 flex items-center gap-1">
+          <div className="mt-1 flex flex-wrap items-center gap-1">
             {reactions.map((r) => {
               const iReacted = !!meId && r.userIds?.includes(meId);
               return (

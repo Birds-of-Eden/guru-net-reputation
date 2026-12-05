@@ -53,7 +53,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { cn } from "@/lib/utils";
-import { useMediaQuery } from "@/lib/hooks/use-media-query";
+import { useSidebar } from "@/components/ui/sidebar";
 import { useUserSession } from "@/lib/hooks/use-user-session";
 import { NotificationBell } from "@/components/notification-bell";
 import AuthClient from "@/lib/auth-client"; // default export
@@ -534,8 +534,7 @@ function filterNavByAccess(
 
 export function AppSidebar({ className }: { className?: string }) {
   const pathname = usePathname();
-  const isMobile = useMediaQuery("(max-width: 768px)");
-  const [open, setOpen] = React.useState(!isMobile);
+  const { open, openMobile, setOpenMobile } = useSidebar();
   const [expanded, setExpanded] = React.useState<Record<string, boolean>>({});
   const router = useRouter();
   const { cache, mutate } = useSWRConfig();
@@ -671,10 +670,9 @@ export function AppSidebar({ className }: { className?: string }) {
   );
   const active = useActive(pathname, visibleNav);
 
-  // Auto behaviors
   React.useEffect(() => {
-    setOpen(!isMobile);
-  }, [isMobile]);
+    setOpenMobile(false);
+  }, [pathname, setOpenMobile]);
 
   React.useEffect(() => {
     setExpanded({});
@@ -719,10 +717,10 @@ export function AppSidebar({ className }: { className?: string }) {
   };
 
   return (
-    <div className="relative">
+    <div className="relative w-full shrink-0 md:w-auto">
       {/* Mobile Top Bar */}
-      <div className="md:hidden sticky top-0 z-0 bg-white/70 backdrop-blur border-b border-gray-200 dark:bg-card/70 dark:border-border">
-        <div className="flex items-center justify-between px-4 py-2">
+      <div className="relative z-[5] md:hidden bg-white/70 backdrop-blur border-b border-gray-200 dark:bg-card/70 dark:border-border">
+        <div className="flex h-[calc(var(--app-topbar-height)-1px)] items-center justify-between gap-2 px-3">
           <div className="flex items-center gap-3">
             <div className="relative">
               <div className="w-8 h-8 bg-linear-to-tr from-cyan-500 via-blue-500 to-purple-600 rounded-xl flex items-center justify-center shadow-lg">
@@ -748,21 +746,24 @@ export function AppSidebar({ className }: { className?: string }) {
             <Button
               variant="outline"
               size="icon"
-              onClick={() => setOpen((v) => !v)}
+              onClick={() => setOpenMobile(!openMobile)}
+              aria-expanded={openMobile}
+              aria-controls={openMobile ? "mobile-app-navigation" : undefined}
               aria-label="Toggle navigation"
             >
-              {open ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
+              {openMobile ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
             </Button>
           </div>
         </div>
         <AnimatePresence initial={false}>
-          {open && (
+          {openMobile && (
             <motion.nav
               initial={{ height: 0, opacity: 0 }}
               animate={{ height: "auto", opacity: 1 }}
               exit={{ height: 0, opacity: 0 }}
               transition={{ duration: 0.18 }}
-              className="px-2 pb-2"
+              id="mobile-app-navigation"
+              className="absolute inset-x-0 top-full max-h-[calc(100dvh-var(--app-topbar-height))] overflow-y-auto border-b bg-background px-2 pb-2 shadow-md"
               aria-label="Mobile navigation"
             >
               {isPermLoading ? (
@@ -806,12 +807,13 @@ export function AppSidebar({ className }: { className?: string }) {
         animate={{ x: open ? 0 : -300 }}
         transition={{ type: "spring", damping: 22, stiffness: 220 }}
         className={cn(
-          "hidden md:flex fixed top-0 left-0 h-screen w-64 z-0 flex-col",
+          "hidden md:flex fixed top-0 left-0 h-dvh w-64 z-0 flex-col",
           "bg-linear-to-b from-slate-50 via-white to-slate-50 dark:from-background dark:via-card dark:to-background",
           "border-r border-gray-200/80 shadow-xl dark:border-border/80",
           className,
         )}
         aria-label="Sidebar"
+        inert={!open}
       >
         {/* Header */}
         <div className="p-5 border-b border-gray-200/60 dark:border-border/60">
@@ -904,7 +906,7 @@ export function AppSidebar({ className }: { className?: string }) {
       </motion.aside>
 
       {/* Desktop spacer */}
-      <div className="hidden md:block" style={{ width: 256 }} />
+      <div className={cn("hidden transition-[width] md:block", open ? "w-64" : "w-0")} />
     </div>
   );
 }

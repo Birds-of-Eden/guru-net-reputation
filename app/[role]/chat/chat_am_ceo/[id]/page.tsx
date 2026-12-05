@@ -9,14 +9,14 @@ export default function ChatByIdPage() {
 
   if (!conversationId) {
     return (
-      <div className="h-[calc(100vh-64px)] grid place-items-center text-gray-500 dark:text-muted-foreground">
+      <div className="h-[calc(100dvh-var(--app-header-height)-var(--app-topbar-height))] grid place-items-center text-gray-500 dark:text-muted-foreground">
         Invalid conversation.
       </div>
     );
   }
 
   return (
-    <div className="h-[calc(100vh-64px)]">
+    <div className="h-[calc(100dvh-var(--app-header-height)-var(--app-topbar-height))]">
       <ChatWindow conversationId={conversationId} />
     </div>
   );

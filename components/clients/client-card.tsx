@@ -319,15 +319,15 @@ const ClientCardComponent = function ClientCard({
     >
       {/* Header */}
       <CardHeader
-        className={`p-6 border-b ${
+        className={`p-3 sm:p-6 border-b ${
           shouldShowDraftAttention
             ? "border-amber-200 bg-linear-to-r from-amber-50 via-orange-50 to-yellow-50 dark:border-amber-800 dark:from-amber-950/40 dark:via-orange-950/40 dark:to-yellow-950/40"
             : "border-gray-100 bg-linear-to-r from-cyan-50 to-blue-50 dark:border-border dark:from-cyan-950/40 dark:to-blue-950/40"
         }`}
       >
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-4">
-            <Avatar className="h-16 w-16 border-4 border-white shadow-md dark:border-border">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex min-w-0 items-center gap-2 sm:gap-4">
+            <Avatar className="size-12 shrink-0 border-4 sm:size-16 border-white shadow-md dark:border-border">
               <AvatarImage src={toDisplayImageUrl(client.avatar)} alt={client.name} />
               <AvatarFallback
                 className="text-white text-2xl font-bold"
@@ -337,7 +337,7 @@ const ClientCardComponent = function ClientCard({
               </AvatarFallback>
             </Avatar>
             <div>
-              <h2 className="text-xl font-bold text-gray-800 dark:text-foreground">{client.name}</h2>
+              <h2 className="break-words text-xl font-bold text-gray-800 dark:text-foreground">{client.name}</h2>
               <p className="text-gray-600 text-sm dark:text-muted-foreground">{client.company}</p>
               <p className="text-gray-500 text-xs dark:text-muted-foreground">{client.designation}</p>
             </div>
@@ -509,7 +509,7 @@ const ClientCardComponent = function ClientCard({
             <Button
               onClick={handlePublish}
               disabled={isPublishing}
-              className="animate-pulse flex-1 min-w-[150px] bg-linear-to-r from-orange-500 via-orange-600 to-orange-700 text-white shadow-md rounded-lg px-5 py-2.5 transition-all duration-900"
+              className="animate-pulse flex-1 basis-36 bg-linear-to-r from-orange-500 via-orange-600 to-orange-700 text-white shadow-md rounded-lg px-5 py-2.5 transition-all duration-900"
             >
               <Flame className="h-4 w-4 mr-2" />
               {isPublishing ? "Publishing..." : "Publish"}
@@ -523,7 +523,7 @@ const ClientCardComponent = function ClientCard({
               onMouseEnter={prefetchDetails}
               onFocus={prefetchDetails}
               onTouchStart={prefetchDetails}
-              className="flex-1 min-w-[150px] bg-linear-to-r from-cyan-500 to-blue-500 text-white shadow-md rounded-lg px-5 py-2.5 transition-all duration-300"
+              className="flex-1 basis-36 bg-linear-to-r from-cyan-500 to-blue-500 text-white shadow-md rounded-lg px-5 py-2.5 transition-all duration-300"
             >
               <Eye className="h-4 w-4 mr-2" /> View Client Details
             </Button>
@@ -536,7 +536,7 @@ const ClientCardComponent = function ClientCard({
             ) && (
               <Button
                 onClick={handleUpgrade}
-                className="flex-1 min-w-[150px] bg-linear-to-r from-emerald-500 to-teal-500 text-white shadow-md rounded-lg px-5 py-2.5 transition-all duration-300"
+                className="flex-1 basis-36 bg-linear-to-r from-emerald-500 to-teal-500 text-white shadow-md rounded-lg px-5 py-2.5 transition-all duration-300"
               >
                 <ArrowUpCircle className="h-4 w-4 mr-2" /> Upgrade Package
               </Button>
@@ -547,7 +547,7 @@ const ClientCardComponent = function ClientCard({
               <Button
                 onClick={() => setOpenDanger(true)}
                 disabled={isDeleting}
-                className="flex-1 min-w-[150px] bg-linear-to-r from-rose-500 to-red-500 text-white shadow-md rounded-lg px-5 py-2.5 transition-all duration-300"
+                className="flex-1 basis-36 bg-linear-to-r from-rose-500 to-red-500 text-white shadow-md rounded-lg px-5 py-2.5 transition-all duration-300"
               >
                 <Trash2 className="h-4 w-4 mr-2" /> Delete
               </Button>
@@ -557,7 +557,7 @@ const ClientCardComponent = function ClientCard({
             hasPermissionClient(user?.permissions, "client_card_task_view") && (
               <Button
                 onClick={handleViewTasks}
-                className="flex-1 min-w-[150px] bg-linear-to-r from-purple-500 to-blue-500 text-white shadow-md rounded-lg px-5 py-2.5 transition-all duration-300"
+                className="flex-1 basis-36 bg-linear-to-r from-purple-500 to-blue-500 text-white shadow-md rounded-lg px-5 py-2.5 transition-all duration-300"
               >
                 <ListChecks className="h-4 w-4 mr-2" /> View Tasks
               </Button>
@@ -567,7 +567,7 @@ const ClientCardComponent = function ClientCard({
             <ImpersonateButton
               targetUserId={clientUserId}
               targetName={client.name}
-              className="flex-1 min-w-[150px] bg-linear-to-r from-gray-900 to-black text-white shadow-lg rounded-lg px-5 py-2.5 transition-all duration-300"
+              className="flex-1 basis-36 bg-linear-to-r from-gray-900 to-black text-white shadow-lg rounded-lg px-5 py-2.5 transition-all duration-300"
             />
           )}
         </div>

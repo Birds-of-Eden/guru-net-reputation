@@ -90,7 +90,7 @@ export function OtherInfo({
         </p>
       </div>
 
-      <SpreadsheetEditor value={sheets} onChange={handleChange} maxHeight="60vh" />
+      <SpreadsheetEditor value={sheets} onChange={handleChange} maxHeight="60dvh" />
 
       {/* Footer Navigation */}
       <div className="flex flex-col gap-3 pt-2 md:flex-row md:justify-between">

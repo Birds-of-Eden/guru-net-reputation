@@ -698,47 +698,52 @@ function ClientCard({ stats }: { stats: ClientStats }) {
 
   return (
     <Card className="border border-gray-200 dark:border-gray-800 shadow-sm hover:shadow-md transition-shadow rounded-2xl overflow-hidden bg-white dark:bg-gray-900">
-      <CardHeader className="pb-0">
-        <div className="flex items-start gap-4">
-          <div className="h-12 w-12 rounded-xl bg-blue-100 dark:bg-blue-900 flex items-center justify-center text-blue-700 dark:text-blue-300 font-bold">
+      <CardHeader className="px-4 pb-0">
+        <div className="flex items-start gap-3">
+          <div className="size-12 shrink-0 rounded-xl bg-blue-100 dark:bg-blue-900 flex items-center justify-center text-blue-700 dark:text-blue-300 font-bold">
             {stats.client.name?.charAt(0)?.toUpperCase() ?? "?"}
           </div>
 
           <div className="min-w-0 flex-1">
-            <CardTitle className="truncate text-xl">{stats.client.name}</CardTitle>
+            <CardTitle className="wrap-anywhere text-xl leading-tight">
+              {stats.client.name}
+            </CardTitle>
 
-            <div className="mt-1 space-y-1 text-sm text-gray-500 dark:text-gray-400">
-              {stats.client.company && (
-                <span className="inline-flex items-center gap-1">
-                  <Building2 className="h-4 w-4" />
-                  {stats.client.company}
-                </span>
-              )}
+            {stats.client.company && (
+              <div className="mt-1 flex items-start gap-1.5 text-sm text-gray-500 dark:text-gray-400">
+                <Building2 aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+                <span className="min-w-0 wrap-anywhere">{stats.client.company}</span>
+              </div>
+            )}
+
+            <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1">
               {latestTaskDate && (
-                <div className="inline-flex items-center gap-1">
-                  <CalendarDays className="h-4 w-4" />
+                <time
+                  dateTime={latestTaskDate.toISOString()}
+                  className="inline-flex items-center gap-1 whitespace-nowrap text-sm text-gray-500 dark:text-gray-400"
+                >
+                  <CalendarDays aria-hidden="true" className="size-4 shrink-0" />
                   {latestTaskDate.toLocaleDateString()}
-                </div>
+                </time>
               )}
+              <span
+                className={classNames(
+                  "shrink-0 rounded-full px-2.5 py-1 text-xs font-semibold",
+                  stats.overdue > 0
+                    ? "bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400"
+                    : isClientCompleted(stats)
+                      ? "bg-slate-100 text-slate-700 dark:bg-slate-800/50 dark:text-slate-300"
+                      : "bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400",
+                )}
+              >
+                {stats.overdue > 0
+                  ? "Needs Attention"
+                  : isClientCompleted(stats)
+                    ? "Completed"
+                    : "Active"}
+              </span>
             </div>
           </div>
-
-          <span
-            className={classNames(
-              "px-2.5 py-1 rounded-full text-xs font-semibold",
-              stats.overdue > 0
-                ? "bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400"
-                : isClientCompleted(stats)
-                  ? "bg-slate-100 text-slate-700 dark:bg-slate-800/50 dark:text-slate-300"
-                  : "bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400",
-            )}
-          >
-            {stats.overdue > 0
-              ? "Needs Attention"
-              : isClientCompleted(stats)
-                ? "Completed"
-                : "Active"}
-          </span>
         </div>
 
         <div className="mt-4">

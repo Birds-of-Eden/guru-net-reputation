@@ -600,10 +600,10 @@ export default function TasksPage() {
           </div>
         </div>
       </Card>
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 h-[calc(100vh-300px)]">
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:h-[max(28rem,calc(100dvh-300px))] xl:grid-cols-4 xl:gap-6">
         {/* Unassigned Column */}
         <div
-          className="flex flex-col h-full rounded-xl shadow-md overflow-hidden"
+          className="flex min-h-0 min-w-0 flex-col rounded-xl shadow-md overflow-hidden xl:h-full"
           onDragOver={handleDragOver}
           onDrop={(e) => handleDrop(e, "unassigned")}
         >
@@ -639,7 +639,7 @@ export default function TasksPage() {
         </div>
         {/* Pending Column */}
         <div
-          className="flex flex-col h-full rounded-xl shadow-md overflow-hidden"
+          className="flex min-h-0 min-w-0 flex-col rounded-xl shadow-md overflow-hidden xl:h-full"
           onDragOver={handleDragOver}
           onDrop={(e) => handleDrop(e, "pending")}
         >
@@ -675,7 +675,7 @@ export default function TasksPage() {
         </div>
         {/* In Progress Column */}
         <div
-          className="flex flex-col h-full rounded-xl shadow-md overflow-hidden"
+          className="flex min-h-0 min-w-0 flex-col rounded-xl shadow-md overflow-hidden xl:h-full"
           onDragOver={handleDragOver}
           onDrop={(e) => handleDrop(e, "inProgress")}
         >
@@ -711,7 +711,7 @@ export default function TasksPage() {
         </div>
         {/* Completed Column */}
         <div
-          className="flex flex-col h-full rounded-xl shadow-md overflow-hidden"
+          className="flex min-h-0 min-w-0 flex-col rounded-xl shadow-md overflow-hidden xl:h-full"
           onDragOver={handleDragOver}
           onDrop={(e) => handleDrop(e, "completed")}
         >
@@ -817,7 +817,7 @@ export default function TasksPage() {
                 </div>
               </div>
               <Tabs value={activeTeamTab} onValueChange={setActiveTeamTab}>
-                <TabsList className="mb-5 w-full justify-start overflow-x-auto bg-gray-100 rounded-lg p-1 dark:bg-muted">
+                <TabsList className="mb-5 w-full flex-nowrap justify-start overflow-x-auto bg-gray-100 rounded-lg p-1 dark:bg-muted">
                   <TabsTrigger value="all" className="data-[state=active]:bg-white data-[state=active]:shadow-sm">
                     All Teams
                   </TabsTrigger>
@@ -908,24 +908,24 @@ export default function TasksPage() {
             <DialogDescription className="text-gray-600 dark:text-muted-foreground">Enter the details for your new task.</DialogDescription>
           </DialogHeader>
           <div className="grid gap-4 py-4">
-            <div className="grid grid-cols-4 items-center gap-4">
-              <label htmlFor="name" className="text-right text-sm font-medium text-gray-700 dark:text-foreground">
+            <div className="grid grid-cols-1 items-center gap-2 sm:grid-cols-4 sm:gap-4">
+              <label htmlFor="name" className="text-sm font-medium text-gray-700 sm:text-right dark:text-foreground">
                 Task Name
               </label>
               <Input
                 id="name"
                 value={newTaskName}
                 onChange={(e) => setNewTaskName(e.target.value)}
-                className="col-span-3 border-gray-300 focus:border-blue-500 focus:ring-blue-500 dark:border-border"
+                className="w-full border-gray-300 sm:col-span-3 focus:border-blue-500 focus:ring-blue-500 dark:border-border"
                 placeholder="e.g., Prepare Q2 Report"
               />
             </div>
-            <div className="grid grid-cols-4 items-center gap-4">
-              <label htmlFor="category" className="text-right text-sm font-medium text-gray-700 dark:text-foreground">
+            <div className="grid grid-cols-1 items-center gap-2 sm:grid-cols-4 sm:gap-4">
+              <label htmlFor="category" className="text-sm font-medium text-gray-700 sm:text-right dark:text-foreground">
                 Category
               </label>
               <Select value={newTaskCategory} onValueChange={(value: TaskCategory) => setNewTaskCategory(value)}>
-                <SelectTrigger className="col-span-3 border-gray-300 dark:border-border">
+                <SelectTrigger className="w-full border-gray-300 sm:col-span-3 dark:border-border">
                   <SelectValue placeholder="Select category" />
                 </SelectTrigger>
                 <SelectContent>
@@ -935,12 +935,12 @@ export default function TasksPage() {
                 </SelectContent>
               </Select>
             </div>
-            <div className="grid grid-cols-4 items-center gap-4">
-              <label htmlFor="priority" className="text-right text-sm font-medium text-gray-700 dark:text-foreground">
+            <div className="grid grid-cols-1 items-center gap-2 sm:grid-cols-4 sm:gap-4">
+              <label htmlFor="priority" className="text-sm font-medium text-gray-700 sm:text-right dark:text-foreground">
                 Priority
               </label>
               <Select value={newTaskPriority} onValueChange={(value: TaskPriority) => setNewTaskPriority(value)}>
-                <SelectTrigger className="col-span-3 border-gray-300 dark:border-border">
+                <SelectTrigger className="w-full border-gray-300 sm:col-span-3 dark:border-border">
                   <SelectValue placeholder="Select priority" />
                 </SelectTrigger>
                 <SelectContent>
@@ -950,8 +950,8 @@ export default function TasksPage() {
                 </SelectContent>
               </Select>
             </div>
-            <div className="grid grid-cols-4 items-center gap-4">
-              <label htmlFor="dueDate" className="text-right text-sm font-medium text-gray-700 dark:text-foreground">
+            <div className="grid grid-cols-1 items-center gap-2 sm:grid-cols-4 sm:gap-4">
+              <label htmlFor="dueDate" className="text-sm font-medium text-gray-700 sm:text-right dark:text-foreground">
                 Due Date
               </label>
               <Input
@@ -959,7 +959,7 @@ export default function TasksPage() {
                 type="date"
                 value={newTaskDueDate}
                 onChange={(e) => setNewTaskDueDate(e.target.value)}
-                className="col-span-3 border-gray-300 focus:border-blue-500 focus:ring-blue-500 dark:border-border"
+                className="w-full border-gray-300 sm:col-span-3 focus:border-blue-500 focus:ring-blue-500 dark:border-border"
               />
             </div>
           </div>
@@ -988,7 +988,7 @@ export default function TasksPage() {
             </DialogHeader>
             <div className="grid gap-4 py-4">
               <div className="grid grid-cols-3 items-center gap-4">
-                <label htmlFor="status" className="text-right text-sm font-medium text-gray-700 dark:text-foreground">
+                <label htmlFor="status" className="text-sm font-medium text-gray-700 sm:text-right dark:text-foreground">
                   New Status
                 </label>
                 <Select
