@@ -89,6 +89,7 @@ import {
 type SiteAssetTypeTS = string; // allow predefined and custom types
 
 interface SiteAsset {
+  id?: number;
   type: SiteAssetTypeTS;
   name: string;
   url?: string;
@@ -367,99 +368,22 @@ export function CreateTemplateModal({
         const pick = (t: SiteAssetTypeTS) =>
           assets.filter((a) => normalizeAssetTypeSlug(a.type) === t) as SiteAsset[];
 
-        setSocialSites(
-          pick("social_site").length
-            ? pick("social_site")
-            : DEFAULT_SOCIAL_SITES.map(mapDefaults("social_site")),
-        );
-        setBioOptimization(
-          pick("bio_optimization").length
-            ? pick("bio_optimization")
-            : DEFAULT_BIO_OPTIMIZATION.map(mapDefaults("bio_optimization")),
-        );
-        setEmd(
-          pick("emd").length
-            ? pick("emd")
-            : DEFAULT_EMD.map(mapDefaults("emd")),
-        );
-        setWeb2Sites(
-          pick("web2_site").length
-            ? pick("web2_site")
-            : DEFAULT_WEB2_SITES.map(mapDefaults("web2_site")),
-        );
-        setAdditionalSites(
-          pick("other_asset").length
-            ? pick("other_asset")
-            : DEFAULT_ADDITIONAL_SITES.map(mapDefaults("other_asset")),
-        );
-        setGraphicsDesign(
-          pick("graphics_design").length
-            ? pick("graphics_design")
-            : DEFAULT_GRAPHICS_DESIGN.map(mapDefaults("graphics_design")),
-        );
-        setImageOptimization(
-          pick("image_optimization").length
-            ? pick("image_optimization")
-            : DEFAULT_IMAGE_OPTIMIZATION.map(mapDefaults("image_optimization")),
-        );
-        setContentStudio(
-          pick("content_studio").length
-            ? pick("content_studio")
-            : DEFAULT_CONTENT_STUDIO.map(mapDefaults("content_studio")),
-        );
-        setContentWriting(
-          pick("content_writing").length
-            ? pick("content_writing")
-            : DEFAULT_CONTENT_WRITING.map(mapDefaults("content_writing")),
-        );
-        setBacklinks(
-          pick("backlinks").length
-            ? pick("backlinks")
-            : DEFAULT_BACKLINKS.map(mapDefaults("backlinks")),
-        );
-        setCompletedCom(
-          pick("completed_com").length
-            ? pick("completed_com")
-            : [
-                {
-                  type: "completed_com",
-                  name: "Completed.com",
-                  url: "https://Completed.com",
-                  description: "",
-                  isRequired: true,
-                  defaultPostingFrequency: 1,
-                  defaultIdealDurationMinutes: 30,
-                  defaultIdealDurationMinutesForPosting: 30,
-                },
-              ],
-        );
-        setYoutubeOptimization(
-          pick("youtube_video_optimization").length
-            ? pick("youtube_video_optimization")
-            : DEFAULT_YOUTUBE_VIDEO_OPTIMIZATION.map(
-                mapDefaults("youtube_video_optimization"),
-              ),
-        );
-        setMonitoring(
-          pick("monitoring").length
-            ? pick("monitoring")
-            : DEFAULT_MONITORING.map(mapDefaults("monitoring")),
-        );
-        setReviewRemoval(
-          pick("review_removal").length
-            ? pick("review_removal")
-            : DEFAULT_REVIEW_REMOVAL.map(mapDefaults("review_removal")),
-        );
-        setSummaryReport(
-          pick("summary_report").length
-            ? pick("summary_report")
-            : DEFAULT_SUMMARY_REPORT.map(mapDefaults("summary_report")),
-        );
-        setMonthlyReport(
-          pick("guest_posting").length
-            ? pick("guest_posting")
-            : DEFAULT_guest_posting.map(mapDefaults("guest_posting")),
-        );
+        setSocialSites(pick("social_site"));
+        setBioOptimization(pick("bio_optimization"));
+        setEmd(pick("emd"));
+        setWeb2Sites(pick("web2_site"));
+        setAdditionalSites(pick("other_asset"));
+        setGraphicsDesign(pick("graphics_design"));
+        setImageOptimization(pick("image_optimization"));
+        setContentStudio(pick("content_studio"));
+        setContentWriting(pick("content_writing"));
+        setBacklinks(pick("backlinks"));
+        setCompletedCom(pick("completed_com"));
+        setYoutubeOptimization(pick("youtube_video_optimization"));
+        setMonitoring(pick("monitoring"));
+        setReviewRemoval(pick("review_removal"));
+        setSummaryReport(pick("summary_report"));
+        setMonthlyReport(pick("guest_posting"));
         // Enable types which have assets in initial data
         const presentTypes = Array.from(
           new Set(
@@ -638,8 +562,8 @@ export function CreateTemplateModal({
   };
 
   const removeSiteAsset = (type: SiteAssetTypeTS, index: number) => {
-    const [list, setter] = getListAndSetter(type);
-    setter(list.filter((_, i) => i !== index));
+    const [, setter] = getListAndSetter(type);
+    setter((sites) => sites.filter((_, i) => i !== index));
   };
 
   const updateSiteAsset = (
@@ -734,6 +658,7 @@ export function CreateTemplateModal({
       toast.error("Template name is required");
       return;
     }
+    const existingAssetIds = initialData?.sitesAssets?.map(({ id }) => id) ?? [];
 
     setLoading(true);
     try {
@@ -766,7 +691,7 @@ export function CreateTemplateModal({
         customSiteAssets,
       ]
         .flat()
-        .filter((site) => site.name.trim())
+        .filter((site) => site.id != null || site.name.trim())
         .filter((site) => enabledTypes.includes(normalizeAssetTypeSlug(site.type)));
 
       const normalizedAssets = allSiteAssets.map((site) => ({
@@ -780,6 +705,7 @@ export function CreateTemplateModal({
         status,
         packageId,
         sitesAssets: normalizedAssets,
+        ...(isEditMode && { originalSiteAssetIds: existingAssetIds }),
       };
 
       const url =
@@ -869,7 +795,7 @@ export function CreateTemplateModal({
         
         <div className="min-w-[64rem]">
           {sites.map((site, index) => (
-            <div key={index} className={`grid gap-2 p-2 border-b hover:bg-gray-50 items-center dark:hover:bg-muted/40 ${shouldHideDurationFields ? 'grid-cols-13' : 'grid-cols-15'}`}>
+            <div key={site.id ?? `new-${index}`} className={`grid gap-2 p-2 border-b hover:bg-gray-50 items-center dark:hover:bg-muted/40 ${shouldHideDurationFields ? 'grid-cols-13' : 'grid-cols-15'}`}>
               <div className="col-span-2">
                 <Input
                   value={site.name}
@@ -1002,6 +928,9 @@ export function CreateTemplateModal({
                   variant="ghost"
                   size="icon"
                   onClick={() => removeSiteAsset(type, index)}
+                  title="Remove asset"
+                  aria-label={`Remove ${site.name || "asset"}`}
+                  disabled={loading}
                   className="h-6 w-6 text-gray-400 hover:text-red-500 dark:text-muted-foreground"
                 >
                   <X className="h-3 w-3" />
@@ -1238,15 +1167,17 @@ export function CreateTemplateModal({
                     <Plus className="w-4 h-4 mr-2" />
                     Add {cfg.title}
                   </Button>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    onClick={initializeDefaultAssets}
-                    className="border-dashed bg-red-600 hover:bg-red-700 text-white hover:text-white"
-                  >
-                    <RotateCw className="w-4 h-4 mr-2" />
-                    Reset Defaults
-                  </Button>
+                  {!isEditMode && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={initializeDefaultAssets}
+                      className="border-dashed bg-red-600 hover:bg-red-700 text-white hover:text-white"
+                    >
+                      <RotateCw className="w-4 h-4 mr-2" />
+                      Reset Defaults
+                    </Button>
+                  )}
                 </>
               );
             })()}
@@ -1257,7 +1188,7 @@ export function CreateTemplateModal({
               Cancel
             </Button>
 
-            {currentStep < steps.length - 1 ? (
+            {currentStep < steps.length - 1 && (
               <Button
                 type="button"
                 onClick={nextStep}
@@ -1267,7 +1198,8 @@ export function CreateTemplateModal({
                 Next
                 <ChevronRight className="w-4 h-4 ml-1" />
               </Button>
-            ) : (
+            )}
+            {(isEditMode || currentStep === steps.length - 1) && (
               <Button
                 type="button"
                 onClick={handleSubmit}

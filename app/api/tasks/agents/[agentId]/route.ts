@@ -4,6 +4,7 @@ import { type NextRequest, NextResponse } from "next/server";
 import { NotificationType } from "@prisma/client";
 import { realtime } from "@/lib/realtime/server";
 import prisma from "@/lib/prisma";
+import { tasksWithoutRemovedAssets } from "@/lib/template-site-assets";
 
 export const runtime = "nodejs";
 
@@ -38,7 +39,7 @@ export async function GET(
     const { agentId } = await params;
 
     const tasks = await prisma.task.findMany({
-      where: { assignedToId: agentId },
+      where: { assignedToId: agentId, ...tasksWithoutRemovedAssets },
       include: {
         assignment: {
           include: {

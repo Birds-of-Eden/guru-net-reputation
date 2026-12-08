@@ -1,5 +1,6 @@
 // Shared helpers for client detail API handlers
 import prisma from "@/lib/prisma";
+import { tasksWithoutRemovedAssets } from "@/lib/template-site-assets";
 import type { TaskStatus } from "@prisma/client";
 import { Prisma } from "@prisma/client";
 
@@ -12,7 +13,7 @@ export function coerceSocialMedia(input: any): any[] | undefined {
 export async function computeClientProgress(clientId: string) {
   const grouped = await prisma.task.groupBy({
     by: ["status"],
-    where: { clientId },
+    where: { clientId, ...tasksWithoutRemovedAssets },
     _count: { _all: true },
   });
 
@@ -139,6 +140,7 @@ export function buildClientSelect(compact: boolean): Prisma.ClientSelect {
     // Clients with 500+ tasks will load the first 500 by creation date
     // This prevents massive data transfers and database strain
     base.tasks = {
+      where: tasksWithoutRemovedAssets,
       select: {
         id: true,
         name: true,

@@ -6,6 +6,7 @@ export const dynamic = "force-dynamic";
 import { type NextRequest, NextResponse } from "next/server";
 import type { TaskPriority, TaskStatus } from "@prisma/client";
 import prisma from "@/lib/prisma";
+import { activeTemplateAssetsWhere } from "@/lib/template-site-assets";
 import { getDefaultCategoryBySlug, normalizeAssetTypeSlug } from "@/lib/asset-types";
 import {
   activeMonthCount,
@@ -376,6 +377,7 @@ export async function POST(req: NextRequest) {
         status: "qc_approved",
         templateSiteAsset: {
           is: {
+            AND: activeTemplateAssetsWhere,
             ...typeFilter,
           },
         },

@@ -477,8 +477,8 @@ export default function TaskDistributionForClient() {
     clientId ? `/api/tasks/client/${clientId}/all` : null,
     jsonFetcher,
     {
-      revalidateOnFocus: false,
-      dedupingInterval: 30000,
+      revalidateOnMount: true,
+      dedupingInterval: 0,
       refreshInterval: 60000,
     },
   );

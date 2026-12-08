@@ -2,6 +2,7 @@
 
 import { NextRequest, NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
+import { activeTemplateAssets } from "@/lib/template-site-assets";
 import { isTemplateStatus } from "@/lib/template-status";
 
 export async function GET(request: NextRequest) {
@@ -25,7 +26,7 @@ export async function GET(request: NextRequest) {
       include: {
         _count: {
           select: {
-            sitesAssets: true,
+            sitesAssets: activeTemplateAssets,
             templateTeamMembers: true,
           },
         },

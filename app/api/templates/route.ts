@@ -2,6 +2,7 @@
 
 import { type NextRequest, NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
+import { activeTemplateAssets } from "@/lib/template-site-assets";
 import { postingCycleFromInput } from "@/lib/posting-cycle";
 import { normalizeAssetTypeSlug } from "@/lib/asset-types";
 import { fetchAssetTypeMap } from "@/lib/asset-types.server";
@@ -73,6 +74,7 @@ export async function GET(request: NextRequest) {
       include: {
         package: { select: { id: true, name: true } },
         sitesAssets: {
+          ...activeTemplateAssets,
           include: { assetType: { select: { slug: true, label: true } } },
         },
         templateTeamMembers: {
@@ -83,7 +85,7 @@ export async function GET(request: NextRequest) {
         },
         _count: {
           select: {
-            sitesAssets: true,
+            sitesAssets: activeTemplateAssets,
             templateTeamMembers: true,
             assignments: true,
           },
@@ -223,6 +225,7 @@ export async function POST(request: NextRequest) {
         include: {
           package: true,
           sitesAssets: {
+            ...activeTemplateAssets,
             include: { assetType: { select: { slug: true, label: true } } },
           },
           templateTeamMembers: {
@@ -233,7 +236,7 @@ export async function POST(request: NextRequest) {
           },
           _count: {
             select: {
-              sitesAssets: true,
+              sitesAssets: activeTemplateAssets,
               templateTeamMembers: true,
               assignments: true,
             },

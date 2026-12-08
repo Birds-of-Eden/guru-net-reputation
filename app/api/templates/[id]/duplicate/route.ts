@@ -1,6 +1,7 @@
 // app/api/templates/[id]/duplicate/route.ts
 import { NextRequest, NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
+import { activeTemplateAssets } from "@/lib/template-site-assets";
 import { copyPostingCycleFields } from "@/lib/posting-schedule";
 
 export async function POST(
@@ -20,11 +21,11 @@ export async function POST(
       const source = await tx.template.findUnique({
         where: { id: sourceTemplateId },
         include: {
-          sitesAssets: true,
+          sitesAssets: activeTemplateAssets,
           templateTeamMembers: true,
           package: { select: { id: true, name: true } },
           _count: {
-            select: { sitesAssets: true, templateTeamMembers: true },
+            select: { sitesAssets: activeTemplateAssets, templateTeamMembers: true },
           },
         },
       });

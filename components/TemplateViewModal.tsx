@@ -20,6 +20,8 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { getTemplateStatusLabel, normalizeTemplateStatus } from "@/lib/template-status"
+import { TEMPLATE_POSTING_LOCK_MESSAGE } from "@/lib/template-edit-lock"
+import { useUserSession } from "@/lib/hooks/use-user-session"
 
 type AssetTypeSlug = string
 
@@ -40,6 +42,7 @@ interface Template {
   description?: string
   packageId?: string
   status?: string
+  editLocked?: boolean
   sitesAssets: TemplateAsset[]
 }
 
@@ -51,6 +54,7 @@ interface TemplateViewModalProps {
 }
 
 export function TemplateViewModal({ templateId, open, onOpenChange, onSuccess }: TemplateViewModalProps) {
+  const { hasPerm } = useUserSession()
   const [template, setTemplate] = useState<
     | (Omit<Template, "sitesAssets"> & {
       sitesAssets: (TemplateAsset | Omit<TemplateAsset, "id">)[]
@@ -125,6 +129,10 @@ export function TemplateViewModal({ templateId, open, onOpenChange, onSuccess }:
         }),
       })
       const updatedTemplate = await response.json()
+      if (!response.ok) {
+        toast.error(updatedTemplate.message || "Failed to update template")
+        return
+      }
       setTemplate(updatedTemplate)
       setEditing(false)
       toast.success("Template updated successfully")
@@ -523,12 +531,18 @@ export function TemplateViewModal({ templateId, open, onOpenChange, onSuccess }:
                   Save
                 </Button>
               </>
-            ) : (
-              <Button size="sm" onClick={() => setEditing(true)} className="bg-green-600 hover:bg-green-700 text-white hover:text-white">
+            ) : hasPerm("template_edit") ? (
+              <Button
+                size="sm"
+                onClick={() => setEditing(true)}
+                disabled={template?.editLocked}
+                title={template?.editLocked ? TEMPLATE_POSTING_LOCK_MESSAGE : undefined}
+                className="bg-green-600 hover:bg-green-700 text-white hover:text-white"
+              >
                 <Edit className="mr-2 h-4 w-4" />
                 Edit
               </Button>
-            )}
+            ) : null}
           </div>
         </DialogFooter>
       </DialogContent>

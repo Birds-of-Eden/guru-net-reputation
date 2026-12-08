@@ -3,6 +3,7 @@
 import { NextResponse } from "next/server";
 import { startOfDay, endOfDay } from "date-fns";
 import prisma from "@/lib/prisma";
+import { tasksWithoutRemovedAssets } from "@/lib/template-site-assets";
 
 // ========== READ TASKS WITH DATE RANGE & FILTERS ==========
 export async function GET(req: Request) {
@@ -67,7 +68,7 @@ export async function GET(req: Request) {
       500
     );
 
-    let where: any = {};
+    const where: any = { ...tasksWithoutRemovedAssets };
 
     // ----- Date Range -----
     if (startDate && endDate) {

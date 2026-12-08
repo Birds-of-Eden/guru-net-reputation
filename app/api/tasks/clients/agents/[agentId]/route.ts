@@ -1,6 +1,7 @@
 // app/api/tasks/clients/agents/[agentId]/route.ts
 import { NextResponse, type NextRequest } from "next/server";
 import prisma from "@/lib/prisma"; // shared instance
+import { tasksWithoutRemovedAssets } from "@/lib/template-site-assets";
 
 type Counts = {
   total: number;
@@ -128,6 +129,7 @@ export async function GET(
       where: {
         assignedToId: agentId,
         clientId: { not: null },
+        ...tasksWithoutRemovedAssets,
         ...categoryWhere,
         ...completedAtWhere,
       },
@@ -165,6 +167,7 @@ export async function GET(
       where: {
         assignedToId: agentId,
         clientId: { in: clientIds },
+        ...tasksWithoutRemovedAssets,
         ...categoryWhere,
         ...completedAtWhere,
       },
@@ -188,6 +191,7 @@ export async function GET(
       where: {
         assignedToId: agentId,
         clientId: { in: clientIds },
+        ...tasksWithoutRemovedAssets,
         ...categoryWhere,
         ...completedAtWhere,
       },
@@ -210,6 +214,7 @@ export async function GET(
       where: {
         assignedToId: agentId,
         clientId: { in: clientIds },
+        ...tasksWithoutRemovedAssets,
         ...categoryWhere,
         ...completedAtWhere,
         OR: [
@@ -258,6 +263,7 @@ export async function GET(
       where: {
         assignedToId: agentId,
         clientId: { in: clientIds },
+        ...tasksWithoutRemovedAssets,
         ...categoryWhere,
         ...completedAtWhere,
         templateSiteAsset: { is: { url: { not: null } } }, // ensure url exists
@@ -297,6 +303,7 @@ export async function GET(
       const assetRowsFallback = await prisma.task.findMany({
         where: {
           clientId: { in: missingClientIds },
+          ...tasksWithoutRemovedAssets,
           ...categoryWhere,
           ...completedAtWhere,
           templateSiteAsset: { is: { url: { not: null } } }, // ensure url exists

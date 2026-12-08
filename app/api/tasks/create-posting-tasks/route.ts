@@ -5,6 +5,7 @@ export const dynamic = "force-dynamic";
 import { type NextRequest, NextResponse } from "next/server";
 import type { TaskPriority, TaskStatus } from "@prisma/client";
 import prisma from "@/lib/prisma";
+import { activeTemplateAssetsWhere } from "@/lib/template-site-assets";
 import { resolveIdealDurationDynamic } from "@/utils/resolve-ideal-duration";
 import { getRuntimeTaskDurationConfig } from "@/app/api/settings/task-duration/config";
 import { getDefaultCategoryBySlug, normalizeAssetTypeSlug } from "@/lib/asset-types";
@@ -363,6 +364,7 @@ export async function GET(req: NextRequest) {
         assignmentId: fallbackAssignment.id,
         templateSiteAsset: {
           is: {
+            AND: activeTemplateAssetsWhere,
             ...typeFilter,
           },
         },
@@ -391,7 +393,7 @@ export async function GET(req: NextRequest) {
 
     const templateAssets = fallbackAssignment.templateId
       ? await prisma.templateSiteAsset.findMany({
-          where: { templateId: fallbackAssignment.templateId },
+          where: { ...activeTemplateAssetsWhere, templateId: fallbackAssignment.templateId },
           select: {
             id: true,
             name: true,
@@ -753,6 +755,7 @@ export async function POST(req: NextRequest) {
         assignmentId: fallbackAssignment.id,
         templateSiteAsset: {
           is: {
+            AND: activeTemplateAssetsWhere,
             ...typeFilter,
             // NEW: asset id include/exclude filters
             ...(includeAssetIds && includeAssetIds.length
@@ -789,7 +792,7 @@ export async function POST(req: NextRequest) {
 
     const templateAssets = fallbackAssignment.templateId
       ? await prisma.templateSiteAsset.findMany({
-          where: { templateId: fallbackAssignment.templateId },
+          where: { ...activeTemplateAssetsWhere, templateId: fallbackAssignment.templateId },
           select: {
             id: true,
             name: true,

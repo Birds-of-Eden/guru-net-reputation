@@ -1,7 +1,9 @@
 // app/api/tasks/client/[clientId]/all/route.ts
 import { type NextRequest, NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
+import { tasksWithoutRemovedAssets } from "@/lib/template-site-assets";
 import { attachQcReviewers } from "@/lib/task-completion";
+import { currentAssetTaskName } from "@/lib/template-asset-task-name";
 
 export async function GET(
   _req: NextRequest,
@@ -21,6 +23,7 @@ export async function GET(
 
     const tasks = await prisma.task.findMany({
       where: {
+        ...tasksWithoutRemovedAssets,
         OR: [
           { clientId },
           ...(assignmentIds.length ? [{ assignmentId: { in: assignmentIds } }] : []),
@@ -31,6 +34,8 @@ export async function GET(
         name: true,
         priority: true,
         status: true,
+        taskType: true,
+        assignmentId: true,
         dueDate: true,
         completedAt: true,
         qcReview: true,
@@ -58,8 +63,11 @@ export async function GET(
       orderBy: [{ status: "asc" }, { priority: "desc" }, { dueDate: "asc" }],
     });
 
-    const withQc = (await attachQcReviewers(tasks)).map(({ qcReview: _qc, ...t }: any) => t);
-    return NextResponse.json(withQc);
+    const withQc = await attachQcReviewers(tasks);
+    return NextResponse.json(withQc.map(({ qcReview: _qc, assignmentId, taskType, ...task }) => ({
+      ...task,
+      name: currentAssetTaskName({ ...task, assignmentId, taskType }),
+    })));
   } catch (error: any) {
     console.error("Error fetching all client tasks (non-paginated):", error);
     return NextResponse.json(

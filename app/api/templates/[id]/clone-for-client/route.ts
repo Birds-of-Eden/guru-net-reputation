@@ -1,6 +1,7 @@
 // app/api/templates/[id]/clone-for-client/route.ts
 import { NextRequest, NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
+import { activeTemplateAssets } from "@/lib/template-site-assets";
 import { copyPostingCycleFields } from "@/lib/posting-schedule";
 
 /**
@@ -38,7 +39,7 @@ export async function POST(
       const source = await tx.template.findUnique({
         where: { id: sourceTemplateId },
         include: {
-          sitesAssets: true,
+          sitesAssets: activeTemplateAssets,
           templateTeamMembers: true,
           package: { select: { id: true, name: true } },
         },
@@ -139,7 +140,7 @@ export async function POST(
       return await tx.template.findUnique({
         where: { id: customTemplate.id },
         include: {
-          sitesAssets: true,
+          sitesAssets: activeTemplateAssets,
           templateTeamMembers: {
             include: {
               agent: {

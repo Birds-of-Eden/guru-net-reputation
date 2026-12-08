@@ -2,6 +2,7 @@
 
 import { NextRequest, NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
+import { activeTemplateAssets } from "@/lib/template-site-assets";
 
 export async function GET(
   request: NextRequest,
@@ -18,7 +19,7 @@ export async function GET(
     if (include) {
       const includeFields = include.split(",");
       if (includeFields.includes("sitesAssets")) {
-        includeOptions.sitesAssets = true;
+        includeOptions.sitesAssets = activeTemplateAssets;
       }
       if (includeFields.includes("templateTeamMembers")) {
         includeOptions.templateTeamMembers = {

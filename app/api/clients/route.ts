@@ -6,8 +6,16 @@ import prisma from "@/lib/prisma";
 import { getAuthUser } from "@/lib/getAuthUser";
 import { notifyDraftClientCreated } from "@/lib/client-onboarding-notifications";
 import { getRequestOrigin } from "@/lib/request-origin";
+import { ONBOARDING_TEMPLATE_USED_FIELD, unusedOnboardingTemplateWhere } from "@/lib/onboarding-template";
+import { normalizeTemplateStatus } from "@/lib/template-status";
 
 export const dynamic = "force-dynamic";
+
+class OnboardingTemplateError extends Error {
+  constructor(message: string, readonly status: 400 | 409) {
+    super(message);
+  }
+}
 
 // Helper to normalize platform values
 const normalizePlatform = (input: unknown): string => {
@@ -408,6 +416,11 @@ export async function GET(req: Request) {
           FROM "Task"
           WHERE "clientId" IN (${Prisma.join(clientIds)})
             AND status != 'cancelled'
+            AND NOT EXISTS (
+              SELECT 1 FROM "TemplateSiteAsset" asset
+              WHERE asset.id = "Task"."templateSiteAssetId"
+                AND asset.templatesiteasset_field_05 IS TRUE
+            )
           GROUP BY "clientId", 
                    CASE 
                      WHEN status = 'qc_approved' THEN 'completed'
@@ -495,6 +508,11 @@ export async function GET(req: Request) {
 
           FROM "Task"
           WHERE "clientId" IN (${clientIds.map((x) => `'${x}'`).join(",")})
+            AND NOT EXISTS (
+              SELECT 1 FROM "TemplateSiteAsset" asset
+              WHERE asset.id = "Task"."templateSiteAssetId"
+                AND asset.templatesiteasset_field_05 IS TRUE
+            )
           GROUP BY "clientId"
         `);
 
@@ -620,6 +638,7 @@ export async function POST(req: NextRequest) {
       keywords,
     } = body;
 
+    const selectedTemplateId = typeof templateId === "string" ? templateId.trim() : "";
     console.log("POST /api/clients - Received articleTopics:", articleTopics);
     console.log(
       "POST /api/clients - Received articleCategories:",
@@ -670,7 +689,7 @@ export async function POST(req: NextRequest) {
 
     let client;
     try {
-      client = await prisma.client.create({
+      const createClient = {
         data: {
           name: trimmedName,
           birthdate: parseDate(birthdate),
@@ -693,9 +712,9 @@ export async function POST(req: NextRequest) {
           status: isAmCreator ? "draft" : status,
           packageId,
           client_field_06:
-            isAmCreator && typeof templateId === "string" && templateId.trim()
+            isAmCreator && selectedTemplateId
               ? {
-                  pendingTemplateId: templateId.trim(),
+                  pendingTemplateId: selectedTemplateId,
                   pendingTemplateSelectedAt: new Date().toISOString(),
                 }
               : undefined,
@@ -740,7 +759,49 @@ export async function POST(req: NextRequest) {
         include: {
           accountManager: { select: { id: true, name: true, email: true } },
         },
-      });
+      } satisfies Prisma.ClientCreateArgs;
+
+      client = selectedTemplateId
+        ? await prisma.$transaction(async (tx) => {
+            // Serialize claims for this template before checking old assignments and drafts.
+            await tx.$queryRaw`SELECT id FROM "Template" WHERE id = ${selectedTemplateId} FOR UPDATE`;
+            const template = await tx.template.findUnique({
+              where: { id: selectedTemplateId },
+              select: { packageId: true, status: true },
+            });
+            if (!template || !packageId || template.packageId !== packageId) {
+              throw new OnboardingTemplateError("Select a template from this package.", 400);
+            }
+            const templateStatus = normalizeTemplateStatus(template.status);
+            if (templateStatus !== "approved" && !(isAmCreator && templateStatus === "draft")) {
+              throw new OnboardingTemplateError("This template is unavailable for onboarding.", 400);
+            }
+
+            const available = await tx.template.findFirst({
+              where: { ...unusedOnboardingTemplateWhere, id: selectedTemplateId },
+              select: { id: true },
+            });
+            const pendingDraft = available && await tx.client.findFirst({
+              where: {
+                status: "draft",
+                client_field_06: { path: ["pendingTemplateId"], equals: selectedTemplateId },
+              },
+              select: { id: true },
+            });
+            if (!available || pendingDraft) {
+              throw new OnboardingTemplateError(
+                "This template has already been used. Go back and select another template.",
+                409
+              );
+            }
+
+            await tx.template.update({
+              where: { id: selectedTemplateId },
+              data: { [ONBOARDING_TEMPLATE_USED_FIELD]: true },
+            });
+            return tx.client.create(createClient);
+          })
+        : await prisma.client.create(createClient);
 
       console.log("POST /api/clients - Client created with ID:", client.id);
       console.log(
@@ -748,6 +809,9 @@ export async function POST(req: NextRequest) {
         (client as any).articleTopics,
       );
     } catch (err: any) {
+      if (err instanceof OnboardingTemplateError) {
+        return NextResponse.json({ error: err.message }, { status: err.status });
+      }
       console.error(
         "POST /api/clients prisma create error:",
         err?.code,
@@ -869,9 +933,9 @@ export async function POST(req: NextRequest) {
             select: { name: true },
           })
         : Promise.resolve(null),
-      templateId
+      selectedTemplateId
         ? prisma.template.findUnique({
-            where: { id: String(templateId) },
+            where: { id: selectedTemplateId },
             select: { name: true },
           })
         : Promise.resolve(null),

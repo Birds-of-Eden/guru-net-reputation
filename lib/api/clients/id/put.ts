@@ -1,6 +1,7 @@
 // Generated from original handlers; logic preserved
 import { NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
+import { activeTemplateAssets, tasksWithoutRemovedAssets, settingsWithoutRemovedAssets } from "@/lib/template-site-assets";
 import { assertIsAMOrNull, coerceSocialMedia, recalcAndStoreClientProgress } from "./helpers";
 
 export async function PUT(
@@ -102,6 +103,7 @@ export async function PUT(
           },
         },
         tasks: {
+          where: tasksWithoutRemovedAssets,
           select: {
             id: true,
             name: true,
@@ -127,7 +129,7 @@ export async function PUT(
           include: {
             template: {
               include: {
-                sitesAssets: true,
+                sitesAssets: activeTemplateAssets,
                 templateTeamMembers: {
                   include: {
                     agent: { include: { role: true } },
@@ -136,8 +138,9 @@ export async function PUT(
                 },
               },
             },
-            siteAssetSettings: { include: { templateSiteAsset: true } },
+            siteAssetSettings: { ...settingsWithoutRemovedAssets, include: { templateSiteAsset: true } },
             tasks: { 
+              where: tasksWithoutRemovedAssets,
               select: {
                 id: true,
                 name: true,

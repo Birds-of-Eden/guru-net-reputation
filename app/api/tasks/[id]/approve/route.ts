@@ -2,6 +2,7 @@
 
 import { type NextRequest, NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
+import { TEMPLATE_ASSET_REMOVED_FIELD } from "@/lib/template-site-assets";
 
 type Rating = "Excellent" | "Good" | "Average" | "Lazy";
 
@@ -98,12 +99,16 @@ export async function PUT(
         assignedToId: true,
         assignmentId: true,
         templateSiteAssetId: true,
+        templateSiteAsset: { select: { [TEMPLATE_ASSET_REMOVED_FIELD]: true } },
         assignedTo: { select: { id: true, name: true } },
         category: { select: { id: true, name: true } },
       },
     });
     if (!existing) {
       return NextResponse.json({ error: "Task not found" }, { status: 404 });
+    }
+    if (existing.templateSiteAsset?.[TEMPLATE_ASSET_REMOVED_FIELD]) {
+      return NextResponse.json({ error: "This task's site was removed from the template." }, { status: 409 });
     }
 
     // ---- Persist QC review into Task ----

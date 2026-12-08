@@ -72,7 +72,6 @@ export function EditTemplateModal({
           description: description.trim() || null,
           status,
           packageId: (initialData as any).packageId || null, // 🔧 safely send it
-          sitesAssets: [], // 🛡️ this avoids backend mistakenly deleting assets
         }),
       });
 

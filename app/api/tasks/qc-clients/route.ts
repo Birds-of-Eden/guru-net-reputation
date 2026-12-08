@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
+import { tasksWithoutRemovedAssets } from "@/lib/template-site-assets";
 
 function normalizeStatus(status: unknown) {
   return String(status ?? "").toLowerCase().trim();
@@ -26,6 +27,7 @@ export async function GET(req: Request) {
     }
 
     const supervisedTaskWhere: any = {
+      ...tasksWithoutRemovedAssets,
       assignedTo: { is: { qcId: qcSupervisorId } },
       OR: [{ clientId: { not: null } }, { assignment: { clientId: { not: null } } }],
     };

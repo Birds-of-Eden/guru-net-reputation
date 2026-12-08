@@ -4,6 +4,7 @@ import { type NextRequest, NextResponse } from "next/server";
 import { TaskStatus, TaskPriority, PeriodType } from "@prisma/client";
 import { randomUUID } from "crypto";
 import prisma from "@/lib/prisma";
+import { activeTemplateAssets, tasksWithoutRemovedAssets, settingsWithoutRemovedAssets } from "@/lib/template-site-assets";
 import { getDefaultCategoryBySlug, normalizeAssetTypeSlug } from "@/lib/asset-types";
 import { fetchAssetTypeMap, resolveCategoryName } from "@/lib/asset-types.server";
 import { getAuthUser } from "@/lib/getAuthUser";
@@ -57,6 +58,7 @@ export async function GET(request: NextRequest) {
             packageId: true,
             // ✅ Site assets - only essential fields
             sitesAssets: {
+              ...activeTemplateAssets,
               select: {
                 id: true,
                 name: true,
@@ -89,6 +91,7 @@ export async function GET(request: NextRequest) {
         },
         // ✅ Site asset settings - all fields (small table)
         siteAssetSettings: {
+          ...settingsWithoutRemovedAssets,
           select: {
             id: true,
             assignmentId: true,
@@ -206,7 +209,7 @@ export async function POST(request: NextRequest) {
     if (templateId && templateId !== "none") {
       const template = await prisma.template.findUnique({
         where: { id: templateId },
-        include: { sitesAssets: true },
+        include: { sitesAssets: activeTemplateAssets },
       });
 
       if (!template) {
@@ -320,7 +323,7 @@ export async function POST(request: NextRequest) {
         client: true,
         template: {
           include: {
-            sitesAssets: true,
+            sitesAssets: activeTemplateAssets,
             templateTeamMembers: {
               include: {
                 agent: {
@@ -339,6 +342,7 @@ export async function POST(request: NextRequest) {
           },
         },
         tasks: {
+          where: tasksWithoutRemovedAssets,
           include: {
             assignedTo: true,
             category: true,
@@ -346,7 +350,7 @@ export async function POST(request: NextRequest) {
           },
           orderBy: { createdAt: "desc" },
         },
-        siteAssetSettings: true,
+        siteAssetSettings: settingsWithoutRemovedAssets,
       },
     });
 

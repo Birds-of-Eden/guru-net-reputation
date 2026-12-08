@@ -2,6 +2,7 @@
 
 import { type NextRequest, NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
+import { tasksWithoutRemovedAssets } from "@/lib/template-site-assets";
 
 const ASSET_CREATION_TYPES = new Set([
   "social_site",
@@ -47,7 +48,7 @@ export async function GET(req: Request) {
   // (this endpoint reads every task of every client). Output shape is unchanged.
   const [rawTasks, categoryRows, assetRows] = await Promise.all([
     prisma.task.findMany({
-      where: { clientId: { in: clientIds } },
+      where: { clientId: { in: clientIds }, ...tasksWithoutRemovedAssets },
       select: {
         id: true,
         name: true,

@@ -47,9 +47,11 @@ import DangerDeleteTemplateModal from "@/components/package/DangerDeleteTemplate
 import type { AssetTypeOption } from "@/types/asset-types";
 import { formatAssetTypeLabel, normalizeAssetTypeSlug } from "@/lib/asset-types";
 import { getTemplateStatusLabel, normalizeTemplateStatus } from "@/lib/template-status";
+import { TEMPLATE_POSTING_LOCK_MESSAGE } from "@/lib/template-edit-lock";
 
 interface TemplateSiteAsset {
   id: number;
+  _count?: { tasks: number; assignmentSettings: number };
   type:
     | "social_site"
     | "web2_site"
@@ -115,6 +117,7 @@ interface Template {
   }>;
   assignedClientsCount?: number;
   tasksCount: number;
+  editLocked: boolean;
   pendingDraftClientsCount?: number;
   hasPendingDraftPublish?: boolean;
 }
@@ -895,18 +898,17 @@ export default function TemplateListPage() {
                         </Button>
                       )}
 
-                      {canEditTemplate &&
-                        ((template.assignedClientsCount ?? 0) === 0 ||
-                          normalizeTemplateStatus(template.status) === "draft" ||
-                          template.hasPendingDraftPublish) && (
+                      {canEditTemplate && (
                         <Button
                           variant="outline"
                           size="sm"
                           className="border-green-200 hover:border-green-300 hover:bg-green-50 hover:text-green-600 transition-all duration-200 bg-transparent rounded-lg dark:border-green-800 dark:hover:border-green-700 dark:hover:bg-green-950/40 dark:hover:text-green-400"
                           onClick={() => setEditingTemplate(template)}
+                          disabled={template.editLocked}
+                          title={template.editLocked ? TEMPLATE_POSTING_LOCK_MESSAGE : undefined}
                         >
                           <Edit3 className="w-4 h-4 mr-1" />
-                          Edit
+                          {template.editLocked ? "Edit locked" : "Edit"}
                         </Button>
                       )}
 

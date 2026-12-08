@@ -1,6 +1,7 @@
 // app/api/tasks/client/[clientId]/route.ts
 import { type NextRequest, NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
+import { tasksWithoutRemovedAssets } from "@/lib/template-site-assets";
 
 type Counts = {
   total: number;
@@ -145,6 +146,7 @@ export async function GET(
     const excludedCategories = parseExcludedCategories(req);
 
     const baseClientFilter = {
+      ...tasksWithoutRemovedAssets,
       OR: [{ clientId }, { assignment: { clientId } }],
     };
 

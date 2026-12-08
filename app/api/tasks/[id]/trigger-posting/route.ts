@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
+import { TEMPLATE_ASSET_REMOVED_FIELD } from "@/lib/template-site-assets";
 import { TaskStatus, TaskPriority, PeriodType } from "@prisma/client";
 import { randomUUID } from "crypto";
 import { calculateTaskDueDate } from "@/utils/working-days";
@@ -85,6 +86,9 @@ export async function GET(
 
     if (!qcTask) return NextResponse.json({ message: "Task not found" }, { status: 404 });
     if (!qcTask.templateSiteAssetId) return NextResponse.json({ message: "Task has no linked site asset" }, { status: 400 });
+    if (qcTask.templateSiteAsset?.[TEMPLATE_ASSET_REMOVED_FIELD]) {
+      return NextResponse.json({ message: "This site was removed from the template." }, { status: 409 });
+    }
 
     const setting = qcTask.assignment?.siteAssetSettings?.find(
       (s) => s.templateSiteAssetId === qcTask.templateSiteAssetId
@@ -154,6 +158,9 @@ export async function POST(
         { message: "Task missing assignment or asset" },
         { status: 400 }
       );
+    }
+    if (qcTask.templateSiteAsset?.[TEMPLATE_ASSET_REMOVED_FIELD]) {
+      return NextResponse.json({ message: "This site was removed from the template." }, { status: 409 });
     }
 
     const assetTypeMap = await fetchAssetTypeMap();

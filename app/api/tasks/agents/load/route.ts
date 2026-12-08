@@ -2,6 +2,7 @@
 import { NextResponse } from "next/server";
 import { TaskStatus, TaskPriority } from "@prisma/client";
 import prisma from "@/lib/prisma";
+import { tasksWithoutRemovedAssets } from "@/lib/template-site-assets";
 
 // কোন status গুলোকে "active workload" ধরা হবে
 const ACTIVE: TaskStatus[] = [
@@ -54,6 +55,7 @@ export async function GET(req: Request) {
     // 2) agents-এর active tasks ফেচ করি (clientId থাকলে সেটার মধ্যে সীমাবদ্ধ)
     const tasks = await prisma.task.findMany({
       where: {
+        ...tasksWithoutRemovedAssets,
         assignedToId: { in: agentIds },
         status: { in: ACTIVE },
         ...(clientId ? { clientId } : {}),

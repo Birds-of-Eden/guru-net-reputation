@@ -2,6 +2,7 @@ import { randomUUID } from "crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { PeriodType, TaskPriority, TaskStatus } from "@prisma/client";
 import prisma from "@/lib/prisma";
+import { activeTemplateAssets } from "@/lib/template-site-assets";
 import { getAuthUser } from "@/lib/getAuthUser";
 import { resolveCategoryName } from "@/lib/asset-types.server";
 import {
@@ -40,7 +41,7 @@ export async function POST(
             orderBy: { assignedAt: "desc" },
             include: {
               template: {
-                include: { sitesAssets: true },
+                include: { sitesAssets: activeTemplateAssets },
               },
               tasks: {
                 where: {
@@ -76,7 +77,7 @@ export async function POST(
         (pendingTemplateId
           ? await tx.template.findUnique({
               where: { id: pendingTemplateId },
-              include: { sitesAssets: true },
+              include: { sitesAssets: activeTemplateAssets },
             })
           : null);
 

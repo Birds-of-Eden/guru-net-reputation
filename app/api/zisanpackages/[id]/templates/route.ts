@@ -1,8 +1,11 @@
 /// app/api/zisanpackages/[id]/templates/route.ts
 
 import prisma from "@/lib/prisma";
+import { activeTemplateAssets, tasksWithoutRemovedAssets } from "@/lib/template-site-assets";
 import { NextResponse } from "next/server";
 import { isTemplateStatus } from "@/lib/template-status";
+import { templatePostingTasksWhere } from "@/lib/template-edit-lock";
+import { getPendingTemplateId, unusedOnboardingTemplateWhere } from "@/lib/onboarding-template";
 
 export async function GET(
   req: Request,
@@ -12,6 +15,33 @@ export async function GET(
     const { id: packageId } = await params;
     const { searchParams } = new URL(req.url);
     const status = searchParams.get("status");
+    const forOnboarding = searchParams.get("onboarding") === "true";
+
+    if (forOnboarding) {
+      const drafts = await prisma.client.findMany({
+        where: { packageId, status: "draft" },
+        select: { client_field_06: true },
+      });
+      const pendingIds = drafts.flatMap(({ client_field_06 }) => {
+        const id = getPendingTemplateId(client_field_06);
+        return id ? [id] : [];
+      });
+      const templates = await prisma.template.findMany({
+        where: {
+          ...unusedOnboardingTemplateWhere,
+          packageId,
+          ...(status && isTemplateStatus(status) ? { status } : {}),
+          id: { notIn: pendingIds },
+        },
+        include: {
+          sitesAssets: activeTemplateAssets,
+          templateTeamMembers: { include: { agent: true } },
+          _count: { select: { sitesAssets: activeTemplateAssets, templateTeamMembers: true } },
+        },
+        orderBy: { name: "asc" },
+      });
+      return NextResponse.json(templates, { headers: { "Cache-Control": "private, no-store" } });
+    }
 
     // 1) Load templates with _count and sitesAssets (with their own _count)
     const templates = await prisma.template.findMany({
@@ -23,6 +53,7 @@ export async function GET(
         package: true,
         templateTeamMembers: { include: { agent: true } },
         sitesAssets: {
+          ...activeTemplateAssets,
           include: {
             _count: {
               select: {
@@ -34,7 +65,7 @@ export async function GET(
         },
         _count: {
           select: {
-            sitesAssets: true,
+            sitesAssets: activeTemplateAssets,
             templateTeamMembers: true,
             assignments: true,
           },
@@ -56,10 +87,7 @@ export async function GET(
 
     const pendingDraftByTemplateId = new Map<string, number>();
     for (const client of pendingDraftClients) {
-      const pendingTemplateId =
-        typeof (client.client_field_06 as any)?.pendingTemplateId === "string"
-          ? String((client.client_field_06 as any).pendingTemplateId).trim()
-          : "";
+      const pendingTemplateId = getPendingTemplateId(client.client_field_06);
       if (!pendingTemplateId) continue;
       pendingDraftByTemplateId.set(
         pendingTemplateId,
@@ -94,10 +122,13 @@ export async function GET(
               })
             : [];
 
-        // Tasks under assignments of this template
-        const tasksCount = await prisma.task.count({
-          where: { assignment: { templateId: t.id } },
-        });
+        const [tasksCount, postingTask] = await Promise.all([
+          prisma.task.count({ where: { assignment: { templateId: t.id }, ...tasksWithoutRemovedAssets } }),
+          prisma.task.findFirst({
+            where: templatePostingTasksWhere(t.id),
+            select: { id: true },
+          }),
+        ]);
 
         // Optional: compact breakdown of site assets by type from what's already included
         const siteAssetsByType = t.sitesAssets.reduce<Record<string, number>>(
@@ -119,6 +150,7 @@ export async function GET(
           assignedClients: clients,
           assignedClientsCount: clients.length,
           tasksCount,
+          editLocked: postingTask !== null,
           pendingDraftClientsCount: pendingDraftByTemplateId.get(t.id) ?? 0,
           hasPendingDraftPublish:
             (pendingDraftByTemplateId.get(t.id) ?? 0) > 0,

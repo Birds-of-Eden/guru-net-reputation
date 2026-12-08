@@ -1,6 +1,7 @@
 // app/api/assignments/[id]/customize-template/route.ts
 import { NextRequest, NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
+import { activeTemplateAssets, tasksWithoutRemovedAssets, settingsWithoutRemovedAssets } from "@/lib/template-site-assets";
 import {
   copyPostingCycleFields,
   postingCycleFromInput,
@@ -127,12 +128,13 @@ export async function POST(
           client: true,
           template: {
             include: {
-              sitesAssets: true,
+              sitesAssets: activeTemplateAssets,
               templateTeamMembers: true,
             },
           },
           tasks: {
             where: {
+              ...tasksWithoutRemovedAssets,
               status: {
                 notIn: [TaskStatus.cancelled],
               },
@@ -141,7 +143,7 @@ export async function POST(
               templateSiteAsset: true,
             },
           },
-          siteAssetSettings: true,
+          siteAssetSettings: settingsWithoutRemovedAssets,
         },
       });
 
@@ -184,7 +186,7 @@ export async function POST(
               client: true,
               template: {
                 include: {
-                  sitesAssets: true,
+                  sitesAssets: activeTemplateAssets,
                   templateTeamMembers: {
                     include: {
                       agent: {
@@ -200,6 +202,7 @@ export async function POST(
                 },
               },
               tasks: {
+                where: tasksWithoutRemovedAssets,
                 include: {
                   assignedTo: true,
                   category: true,
@@ -208,6 +211,7 @@ export async function POST(
                 orderBy: { createdAt: "desc" },
               },
               siteAssetSettings: {
+                ...settingsWithoutRemovedAssets,
                 include: {
                   templateSiteAsset: true,
                 },
@@ -652,7 +656,7 @@ export async function POST(
           client: true,
           template: {
             include: {
-              sitesAssets: true,
+              sitesAssets: activeTemplateAssets,
               templateTeamMembers: {
                 include: {
                   agent: {
@@ -668,6 +672,7 @@ export async function POST(
             },
           },
           tasks: {
+            where: tasksWithoutRemovedAssets,
             include: {
               assignedTo: true,
               category: true,
@@ -676,6 +681,7 @@ export async function POST(
             orderBy: { createdAt: "desc" },
           },
           siteAssetSettings: {
+            ...settingsWithoutRemovedAssets,
             include: {
               templateSiteAsset: true,
             },

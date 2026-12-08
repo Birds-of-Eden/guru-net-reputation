@@ -5,6 +5,7 @@ export const dynamic = "force-dynamic";
 import { type NextRequest, NextResponse } from "next/server";
 import type { TaskPriority, TaskStatus } from "@prisma/client";
 import prisma from "@/lib/prisma";
+import { activeTemplateAssetsWhere } from "@/lib/template-site-assets";
 import { calculateTaskDueDate, extractCycleNumber } from "@/utils/working-days";
 import { resolveIdealDurationDynamic } from "@/utils/resolve-ideal-duration";
 import { getRuntimeTaskDurationConfig } from "@/app/api/settings/task-duration/config";
@@ -309,6 +310,7 @@ export async function GET(req: NextRequest) {
         assignmentId: assignment.id,
         templateSiteAsset: {
           is: {
+            AND: activeTemplateAssetsWhere,
             ...typeFilter,
           },
         },
@@ -636,6 +638,7 @@ export async function POST(req: NextRequest) {
         assignmentId: assignment.id,
         templateSiteAsset: {
           is: {
+            AND: activeTemplateAssetsWhere,
             ...typeFilter,
             // ✅ NEW: asset id include/exclude filters
             ...(includeAssetIds && includeAssetIds.length

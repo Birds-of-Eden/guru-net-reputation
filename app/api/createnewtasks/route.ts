@@ -5,6 +5,7 @@ export const dynamic = "force-dynamic";
 import { type NextRequest, NextResponse } from "next/server";
 import type { TaskPriority, TaskStatus } from "@prisma/client";
 import prisma from "@/lib/prisma";
+import { activeTemplateAssetsWhere } from "@/lib/template-site-assets";
 import { resolveIdealDurationDynamic } from "@/utils/resolve-ideal-duration";
 import { getRuntimeTaskDurationConfig } from "@/app/api/settings/task-duration/config";
 import { getDefaultCategoryBySlug, normalizeAssetTypeSlug } from "@/lib/asset-types";
@@ -65,7 +66,7 @@ export async function GET(req: NextRequest) {
     }
 
     const assets = await prisma.templateSiteAsset.findMany({
-      where: { templateId: assignment.templateId },
+      where: { ...activeTemplateAssetsWhere, templateId: assignment.templateId },
       select: {
         id: true,
         name: true,
@@ -254,6 +255,7 @@ export async function POST(req: NextRequest) {
 
     const templateAssets = await prisma.templateSiteAsset.findMany({
       where: {
+        ...activeTemplateAssetsWhere,
         templateId: assignment.templateId,
         type: { in: siteAssetTypes as any },
         ...(templateSiteAssetIds ? { id: { in: templateSiteAssetIds } } : {}),

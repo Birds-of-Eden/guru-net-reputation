@@ -2,6 +2,7 @@
 import { NextResponse } from "next/server";
 import { TaskStatus, TaskPriority } from "@prisma/client";
 import prisma from "@/lib/prisma";
+import { tasksWithoutRemovedAssets } from "@/lib/template-site-assets";
 
 const ACTIVE: TaskStatus[] = [
   "pending",
@@ -99,7 +100,7 @@ export async function POST(req: Request) {
 
     // current active tasks for load
     const activeTasks = await prisma.task.findMany({
-      where: { assignedToId: { in: agentIds }, status: { in: ACTIVE } },
+      where: { assignedToId: { in: agentIds }, status: { in: ACTIVE }, ...tasksWithoutRemovedAssets },
       select: { id: true, assignedToId: true, priority: true },
     });
 
@@ -116,7 +117,7 @@ export async function POST(req: Request) {
     // tasks to assign (fetch to apply stable order: urgent→high→medium→low, earliest due first)
     const pendingSet = new Set(taskIds);
     const toAssign = await prisma.task.findMany({
-      where: { id: { in: Array.from(pendingSet) } },
+      where: { id: { in: Array.from(pendingSet) }, ...tasksWithoutRemovedAssets },
       select: { id: true, name: true, dueDate: true, priority: true },
       orderBy: [{ priority: "desc" }, { dueDate: "asc" }], // urgent/high আগে
     });
@@ -171,7 +172,7 @@ export async function POST(req: Request) {
       await Promise.all(
         picks.map((p) =>
           tx.task.update({
-            where: { id: p.taskId },
+            where: { id: p.taskId, ...tasksWithoutRemovedAssets },
             data: {
               assignedToId: p.agentId,
               status: "pending",

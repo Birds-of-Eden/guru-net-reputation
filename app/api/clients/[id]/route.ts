@@ -3,6 +3,7 @@ import { toDisplayImageUrl } from "@/lib/image-url";
 import { attachQcReviewers } from "@/lib/task-completion";
 import { NextRequest, NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
+import { activeTemplateAssets, activeTemplateAssetsWhere, tasksWithoutRemovedAssets, settingsWithoutRemovedAssets } from "@/lib/template-site-assets";
 import type { TaskStatus } from "@prisma/client";
 import { Prisma } from "@prisma/client";
 import { getAuthUser } from "@/lib/getAuthUser";
@@ -65,7 +66,7 @@ async function computeClientProgress(clientId: string) {
   // সব টাস্ক নিয়ে groupBy করে কাউন্ট
   const grouped = await prisma.task.groupBy({
     by: ["status"],
-    where: { clientId },
+    where: { clientId, ...tasksWithoutRemovedAssets },
     _count: { _all: true },
   });
 
@@ -197,6 +198,7 @@ function buildClientSelect(compact: boolean): Prisma.ClientSelect {
             name: true,
             description: true,
             sitesAssets: {
+              ...activeTemplateAssets,
               select: {
                 id: true,
                 name: true,
@@ -215,6 +217,7 @@ function buildClientSelect(compact: boolean): Prisma.ClientSelect {
 
   if (!compact) {
     base.tasks = {
+      where: tasksWithoutRemovedAssets,
       select: {
         id: true,
         name: true,
@@ -519,6 +522,7 @@ export async function PUT(
           },
         },
         tasks: {
+          where: tasksWithoutRemovedAssets,
           select: {
             id: true,
             name: true,
@@ -552,7 +556,7 @@ export async function PUT(
           include: {
             template: {
               include: {
-                sitesAssets: true,
+                sitesAssets: activeTemplateAssets,
                 templateTeamMembers: {
                   include: {
                     agent: { include: { role: true } },
@@ -561,8 +565,9 @@ export async function PUT(
                 },
               },
             },
-            siteAssetSettings: { include: { templateSiteAsset: true } },
+            siteAssetSettings: { ...settingsWithoutRemovedAssets, include: { templateSiteAsset: true } },
             tasks: {
+              where: tasksWithoutRemovedAssets,
               select: {
                 id: true,
                 name: true,
@@ -988,7 +993,7 @@ export async function POST(
         const [oldAssets, newScopedAssets] = await Promise.all([
           oldPackageId
             ? prisma.templateSiteAsset.findMany({
-                where: { template: { packageId: oldPackageId } },
+                where: { ...activeTemplateAssetsWhere, template: { packageId: oldPackageId } },
                 select: { id: true, name: true, type: true },
               })
             : Promise.resolve(
@@ -1000,6 +1005,7 @@ export async function POST(
               ),
           prisma.templateSiteAsset.findMany({
             where: {
+              ...activeTemplateAssetsWhere,
               template: selectedTemplateId
                 ? { id: selectedTemplateId }
                 : { packageId: newPackageId },
@@ -1314,6 +1320,7 @@ export async function POST(
           },
         },
         tasks: {
+          where: tasksWithoutRemovedAssets,
           select: {
             id: true,
             name: true,
@@ -1347,7 +1354,7 @@ export async function POST(
           include: {
             template: {
               include: {
-                sitesAssets: true,
+                sitesAssets: activeTemplateAssets,
                 templateTeamMembers: {
                   include: {
                     agent: { include: { role: true } },
@@ -1356,8 +1363,9 @@ export async function POST(
                 },
               },
             },
-            siteAssetSettings: { include: { templateSiteAsset: true } },
+            siteAssetSettings: { ...settingsWithoutRemovedAssets, include: { templateSiteAsset: true } },
             tasks: {
+              where: tasksWithoutRemovedAssets,
               select: {
                 id: true,
                 name: true,

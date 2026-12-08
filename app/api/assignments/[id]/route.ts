@@ -2,6 +2,7 @@
 
 import { type NextRequest, NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
+import { activeTemplateAssets, tasksWithoutRemovedAssets } from "@/lib/template-site-assets";
 import { getAuthUser } from "@/lib/getAuthUser";
 import { isStaff } from "@/lib/api-guard";
 
@@ -24,7 +25,7 @@ export async function GET(request: NextRequest) {
         client: true,
         template: {
           include: {
-            sitesAssets: true,
+            sitesAssets: activeTemplateAssets,
             templateTeamMembers: {
               include: {
                 agent: {
@@ -40,6 +41,7 @@ export async function GET(request: NextRequest) {
           },
         },
         tasks: {
+          where: tasksWithoutRemovedAssets,
           include: {
             assignedTo: true,
           },

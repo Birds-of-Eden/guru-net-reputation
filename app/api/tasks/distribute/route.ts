@@ -3,6 +3,7 @@
 import { NextResponse } from "next/server";
 import { NotificationType } from "@prisma/client";
 import prisma from "@/lib/prisma";
+import { tasksWithoutRemovedAssets } from "@/lib/template-site-assets";
 
 export async function POST(request: Request) {
   try {
@@ -93,7 +94,7 @@ export async function POST(request: Request) {
           }
 
           return tx.task.update({
-            where: { id: taskId },
+            where: { id: taskId, ...tasksWithoutRemovedAssets },
             data: {
               assignedToId: agentId,
               status: "pending", // reset when (re)assigning
@@ -256,7 +257,7 @@ export async function PUT(request: Request) {
       await prisma.$transaction(async (tx) => {
         // update task
         await tx.task.update({
-          where: { id: taskId },
+          where: { id: taskId, ...tasksWithoutRemovedAssets },
           data: {
             assignedToId: toAgentId,
             status: "pending",
@@ -419,7 +420,7 @@ export async function PUT(request: Request) {
         await Promise.all(
           reassignments.map(({ taskId, toAgentId, reassignNotes }) =>
             tx.task.update({
-              where: { id: taskId },
+              where: { id: taskId, ...tasksWithoutRemovedAssets },
               data: {
                 assignedToId: toAgentId,
                 status: "pending",

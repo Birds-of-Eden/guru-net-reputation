@@ -7,6 +7,7 @@ export const dynamic = "force-dynamic";
 import { type NextRequest, NextResponse } from "next/server";
 import type { TaskPriority, TaskStatus } from "@prisma/client";
 import prisma from "@/lib/prisma";
+import { activeTemplateAssetsWhere } from "@/lib/template-site-assets";
 import {
   getPostingFrequency as getFrequency,
   maxSeqForBase,
@@ -264,6 +265,7 @@ export async function POST(req: NextRequest) {
         assignmentId: assignment.id,
         templateSiteAsset: {
           is: {
+            AND: activeTemplateAssetsWhere,
             ...typeFilter,
             ...(includeAssetIds && includeAssetIds.length ? { id: { in: includeAssetIds as any } } : {}),
             ...(excludeAssetIds && excludeAssetIds.length ? { id: { notIn: excludeAssetIds as any } } : {}),

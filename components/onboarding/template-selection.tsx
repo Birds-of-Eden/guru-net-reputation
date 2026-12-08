@@ -55,9 +55,6 @@ export function TemplateSelection({
   onPrevious,
 }: StepProps) {
   const { user } = useAuth();
-  const [selectedTemplate, setSelectedTemplate] = useState<string>(
-    formData.templateId || ""
-  );
   const [viewingTemplate, setViewingTemplate] = useState<Template | null>(null);
   const userRole = String(
     typeof user?.role === "string" ? user.role : user?.role?.name ?? ""
@@ -75,20 +72,15 @@ export function TemplateSelection({
 
   const swrKey = useMemo(() => {
     if (!formData.packageId) return null;
-    return `/api/zisanpackages/${formData.packageId}/templates?include=full`;
+    return `/api/zisanpackages/${formData.packageId}/templates?onboarding=true`;
   }, [formData.packageId]);
 
-  const { data: templates = [], isLoading: loading, error } = useSWR<Template[]>(
+  const { data: templates = [], isLoading: loading, isValidating, error } = useSWR<Template[]>(
     swrKey,
     jsonFetcher,
     {
-      revalidateOnFocus: false,
-      dedupingInterval: 30000,
-      onSuccess: (data) => {
-        if (data.length === 0) {
-          toast.info("No templates found for this package");
-        }
-      },
+      revalidateOnMount: true,
+      dedupingInterval: 0,
       onError: (err) => {
         console.error("Error fetching templates:", err);
         toast.error("Something went wrong while fetching templates");
@@ -100,12 +92,6 @@ export function TemplateSelection({
   if (!formData.packageId && !loading) {
     toast.error("Please select a package first");
   }
-
-  const handleTemplateSelect = (templateId: string) => {
-    setSelectedTemplate(templateId);
-    updateFormData({ templateId });
-    toast.success("Template selected successfully!");
-  };
 
   const availableTemplates = useMemo(
     () =>
@@ -119,6 +105,17 @@ export function TemplateSelection({
       ),
     [canUseDraftTemplates, templates],
   );
+
+  const selectedTemplate = availableTemplates.some(({ id }) => id === formData.templateId)
+    ? formData.templateId
+    : "";
+  const canSelect = !isValidating && !error;
+
+  const handleTemplateSelect = (templateId: string) => {
+    if (!canSelect || !availableTemplates.some(({ id }) => id === templateId)) return;
+    updateFormData({ templateId });
+    toast.success("Template selected successfully!");
+  };
 
   const getStatusColor = (status: string) => {
     switch (normalizeTemplateStatus(status)) {
@@ -196,9 +193,11 @@ export function TemplateSelection({
             No Templates Available
           </h3>
           <p className="text-gray-600 text-lg max-w-md mx-auto dark:text-muted-foreground">
-            {canUseDraftTemplates
-              ? "There are no approved or draft templates available for the selected package."
-              : "There are no approved templates available for the selected package. Please contact support or try a different package."}
+            {error
+              ? "Unable to load templates. Try again or return to the package step."
+              : canUseDraftTemplates
+                ? "There are no unused approved or draft templates for this package."
+                : "There are no unused approved templates for this package."}
           </p>
         </div>
       ) : (
@@ -317,6 +316,7 @@ export function TemplateSelection({
                   </div>
 
                   <Button
+                    disabled={!canSelect}
                     className={`w-full h-12 font-semibold transition-all duration-300 ${
                       selectedTemplate === template.id
                         ? isCustomized
@@ -358,7 +358,7 @@ export function TemplateSelection({
         </Button>
         <Button
           onClick={onNext}
-          disabled={!selectedTemplate}
+          disabled={!canSelect || !selectedTemplate}
           className="px-8 py-6 text-lg font-semibold bg-linear-to-r from-purple-600 via-fuchsia-600 to-pink-600 text-white rounded-xl shadow-xl disabled:opacity-50"
         >
           Continue to Next Step

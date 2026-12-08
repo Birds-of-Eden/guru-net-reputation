@@ -1,6 +1,7 @@
 // Generated from original handlers; logic preserved
 import { NextRequest, NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
+import { activeTemplateAssets, activeTemplateAssetsWhere, tasksWithoutRemovedAssets, settingsWithoutRemovedAssets } from "@/lib/template-site-assets";
 import { Prisma, TaskStatus } from "@prisma/client";
 import { getAuthUser } from "@/lib/getAuthUser";
 import {
@@ -269,7 +270,7 @@ export async function POST(
         const [oldAssets, newScopedAssets] = await Promise.all([
           oldPackageId
             ? prisma.templateSiteAsset.findMany({
-                where: { template: { packageId: oldPackageId } },
+                where: { ...activeTemplateAssetsWhere, template: { packageId: oldPackageId } },
                 select: { id: true, name: true, type: true },
               })
             : Promise.resolve(
@@ -277,6 +278,7 @@ export async function POST(
               ),
           prisma.templateSiteAsset.findMany({
             where: {
+              ...activeTemplateAssetsWhere,
               template: selectedTemplateId
                 ? { id: selectedTemplateId }
                 : { packageId: newPackageId },
@@ -586,6 +588,7 @@ export async function POST(
           },
         },
         tasks: {
+          where: tasksWithoutRemovedAssets,
           select: {
             id: true,
             name: true,
@@ -611,7 +614,7 @@ export async function POST(
           include: {
             template: {
               include: {
-                sitesAssets: true,
+                sitesAssets: activeTemplateAssets,
                 templateTeamMembers: {
                   include: {
                     agent: { include: { role: true } },
@@ -620,8 +623,9 @@ export async function POST(
                 },
               },
             },
-            siteAssetSettings: { include: { templateSiteAsset: true } },
+            siteAssetSettings: { ...settingsWithoutRemovedAssets, include: { templateSiteAsset: true } },
             tasks: { 
+              where: tasksWithoutRemovedAssets,
               select: {
                 id: true,
                 name: true,

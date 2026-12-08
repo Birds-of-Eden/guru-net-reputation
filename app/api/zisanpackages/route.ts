@@ -3,6 +3,7 @@
 
 import { NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
+import { activeTemplateAssets, tasksWithoutRemovedAssets } from "@/lib/template-site-assets";
 import { isApprovedTemplateStatus } from "@/lib/template-status";
 
 // ============================ GET Packages ============================
@@ -46,7 +47,7 @@ export async function GET(request: Request) {
             status: true,
             _count: {
               select: {
-                sitesAssets: true,
+                sitesAssets: activeTemplateAssets,
                 templateTeamMembers: true, // not relied on for teamMembers anymore
                 assignments: true,
               },
@@ -100,7 +101,7 @@ export async function GET(request: Request) {
     const tasksCounts = await Promise.all(
       pkgs.map((p) =>
         prisma.task.count({
-          where: { assignment: { template: { packageId: p.id } } },
+          where: { assignment: { template: { packageId: p.id } }, ...tasksWithoutRemovedAssets },
         })
       )
     );

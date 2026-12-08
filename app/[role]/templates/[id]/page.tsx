@@ -28,6 +28,8 @@ import Link from 'next/link'
 import type { AssetTypeOption } from '@/types/asset-types'
 import { toast } from 'sonner'
 import { normalizeTemplateStatus } from '@/lib/template-status'
+import { TEMPLATE_POSTING_LOCK_MESSAGE } from '@/lib/template-edit-lock'
+import { useUserSession } from '@/lib/hooks/use-user-session'
 import {
   CYCLE_SELECT_OPTIONS,
   cycleSelectValue,
@@ -41,6 +43,7 @@ interface Template {
   description?: string
   packageId?: string
   status?: string
+  editLocked?: boolean
   sitesAssets: {
     id: number
     type: string
@@ -59,6 +62,7 @@ export default function TemplateDetailPage({ params }: { params: Promise<{ id: s
   const [template, setTemplate] = useState<Template | null>(null)
   const [loading, setLoading] = useState(true)
   const [editing, setEditing] = useState(false)
+  const { hasPerm } = useUserSession()
   const [assetTypes, setAssetTypes] = useState<AssetTypeOption[]>([])
   const [newAsset, setNewAsset] = useState({
     type: 'social_site' as string,
@@ -132,6 +136,10 @@ export default function TemplateDetailPage({ params }: { params: Promise<{ id: s
       })
       
       const updatedTemplate = await response.json()
+      if (!response.ok) {
+        toast.error(updatedTemplate.message || 'Failed to update template')
+        return
+      }
       setTemplate(updatedTemplate)
       setEditing(false)
       toast('Template updated successfully')
@@ -224,9 +232,15 @@ export default function TemplateDetailPage({ params }: { params: Promise<{ id: s
                 Save
               </Button>
             </>
-          ) : (
-            <Button onClick={() => setEditing(true)}>Edit</Button>
-          )}
+          ) : hasPerm('template_edit') ? (
+            <Button
+              onClick={() => setEditing(true)}
+              disabled={template.editLocked}
+              title={template.editLocked ? TEMPLATE_POSTING_LOCK_MESSAGE : undefined}
+            >
+              {template.editLocked ? 'Edit locked' : 'Edit'}
+            </Button>
+          ) : null}
         </div>
       </div>
 

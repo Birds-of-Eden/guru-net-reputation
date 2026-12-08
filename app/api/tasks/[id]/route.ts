@@ -2,6 +2,7 @@
 
 import { NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
+import { TEMPLATE_ASSET_REMOVED_FIELD } from "@/lib/template-site-assets";
 
 // ========== READ SINGLE TASK ==========
 export async function GET(
@@ -40,8 +41,14 @@ export async function PUT(
     // Get the existing task to preserve current dueDate if not provided
     const existingTask = await prisma.task.findUnique({
       where: { id },
-      select: { dueDate: true }
+      select: {
+        dueDate: true,
+        templateSiteAsset: { select: { [TEMPLATE_ASSET_REMOVED_FIELD]: true } },
+      },
     });
+    if (existingTask?.templateSiteAsset?.[TEMPLATE_ASSET_REMOVED_FIELD]) {
+      return NextResponse.json({ error: "This task's site was removed from the template." }, { status: 409 });
+    }
 
     // Build reviewRemoval payload if provided
     const reviewRemovalPayload = (() => {

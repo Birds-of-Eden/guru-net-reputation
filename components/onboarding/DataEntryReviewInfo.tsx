@@ -345,6 +345,7 @@ export function DataEntryReviewInfo({ formData, onPrevious }: any) {
         progress: formData.progress,
         status: formData.status,
         packageId: formData.packageId,
+        templateId: formData.templateId,
         startDate: formData.startDate,
         dueDate: formData.dueDate,
         // Support both articleTopics and articleCategories field names

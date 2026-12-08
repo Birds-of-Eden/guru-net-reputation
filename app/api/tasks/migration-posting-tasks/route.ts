@@ -1,6 +1,7 @@
 // app/api/tasks/migration-posting-tasks/route.ts
 import { NextRequest, NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
+import { activeTemplateAssetsWhere } from "@/lib/template-site-assets";
 import type { TaskPriority, TaskStatus } from "@prisma/client";
 import { calculateTaskDueDate, extractCycleNumber } from "@/utils/working-days";
 import {
@@ -297,6 +298,7 @@ export async function POST(req: NextRequest) {
         assignmentId: assignment.id,
         templateSiteAsset: {
           is: {
+            AND: activeTemplateAssetsWhere,
             ...typeFilter,
             ...(includeAssetIds && includeAssetIds.length
               ? { id: { in: includeAssetIds as any } }

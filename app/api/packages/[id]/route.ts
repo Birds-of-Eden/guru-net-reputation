@@ -2,6 +2,7 @@
 import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import prisma from "@/lib/prisma";
+import { activeTemplateAssets } from "@/lib/template-site-assets";
 import { getAuthUser } from "@/lib/getAuthUser";
 
 // ছোট হেল্পার: ইউজারের পারমিশন লিস্ট বের করি
@@ -21,7 +22,7 @@ export async function GET(
       where: { id },
       include: {
         templates: {
-          include: { sitesAssets: true },
+          include: { sitesAssets: activeTemplateAssets },
         },
       },
     });
@@ -123,7 +124,7 @@ export async function PUT(
         ...(templatesUpdate ? { templates: templatesUpdate } : {}),
       },
       include: {
-        templates: { include: { sitesAssets: true } },
+        templates: { include: { sitesAssets: activeTemplateAssets } },
       },
     });
 

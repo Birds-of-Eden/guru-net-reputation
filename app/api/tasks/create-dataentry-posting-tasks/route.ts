@@ -4,6 +4,7 @@ export const dynamic = "force-dynamic";
 import { type NextRequest, NextResponse } from "next/server";
 import type { TaskPriority, TaskStatus } from "@prisma/client";
 import prisma from "@/lib/prisma";
+import { activeTemplateAssetsWhere } from "@/lib/template-site-assets";
 import { getDefaultCategoryBySlug, normalizeAssetTypeSlug } from "@/lib/asset-types";
 import { fetchAssetTypeMap, resolveCategoryFromMap } from "@/lib/asset-types.server";
 import { extractCycleNumber, addWorkingDays } from "@/utils/working-days";
@@ -246,7 +247,7 @@ export async function POST(req: NextRequest) {
       where: {
         clientId,
         completedAt: { not: null },
-        templateSiteAsset: { is: { type: { in: ["social_site", "web2_site", "other_asset"] } } },
+        templateSiteAsset: { is: { ...activeTemplateAssetsWhere, type: { in: ["social_site", "web2_site", "other_asset"] } } },
       },
       orderBy: { completedAt: "desc" },
       select: { completedAt: true },
@@ -293,6 +294,7 @@ export async function POST(req: NextRequest) {
           status: "qc_approved",
           templateSiteAsset: {
             is: {
+              AND: activeTemplateAssetsWhere,
               type: { in: requestedTypes },
               OR: [
                 { defaultPostingFrequency: null },
@@ -490,6 +492,7 @@ export async function POST(req: NextRequest) {
           status: "qc_approved",
           templateSiteAsset: {
             is: {
+              AND: activeTemplateAssetsWhere,
               OR: [
                 { defaultPostingFrequency: null },
                 { defaultPostingFrequency: { gt: 0 } },
@@ -702,6 +705,7 @@ export async function GET(req: NextRequest) {
         status: "qc_approved",
         templateSiteAsset: {
           is: {
+            AND: activeTemplateAssetsWhere,
             OR: [
               { defaultPostingFrequency: null },
               { defaultPostingFrequency: { gt: 0 } },

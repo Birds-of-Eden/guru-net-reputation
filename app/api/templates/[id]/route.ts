@@ -8,6 +8,11 @@ import { normalizeAssetTypeSlug } from "@/lib/asset-types";
 import { fetchAssetTypeMap } from "@/lib/asset-types.server";
 import { getAuthUser } from "@/lib/getAuthUser";
 import { normalizeTemplateStatus } from "@/lib/template-status";
+import { templatePostingTasksWhere, TEMPLATE_POSTING_LOCK_MESSAGE } from "@/lib/template-edit-lock";
+import { activeTemplateAssets, TEMPLATE_ASSET_REMOVED_FIELD } from "@/lib/template-site-assets";
+import { historicalAssetTaskStatuses, templateAssetTaskName } from "@/lib/template-asset-task-name";
+
+class TemplateEditConflict extends Error {}
 
 const sanitizeTemplate = (t: any) => {
   if (!t) return t;
@@ -33,8 +38,18 @@ export async function PUT(
 ) {
   try {
     const { id: templateId } = await params;
-    const body = await request.json();
     const currentUser = await getAuthUser();
+    if (!currentUser?.id) {
+      return NextResponse.json({ message: "Sign in to edit templates." }, { status: 401 });
+    }
+    if (!currentUser.permissions?.includes("template_edit")) {
+      return NextResponse.json(
+        { message: "You do not have permission to edit templates." },
+        { status: 403 }
+      );
+    }
+
+    const body = await request.json();
     const currentUserRole =
       typeof currentUser?.role === "string"
         ? currentUser.role
@@ -44,34 +59,30 @@ export async function PUT(
       description,
       status = "draft",
       packageId,
-      sitesAssets = [],
-      teamMembers = [],
-      actorId: actorIdInBody,
+      sitesAssets,
+      originalSiteAssetIds,
+      teamMembers,
     } = body;
 
     const normalizedStatus = normalizeTemplateStatus(status);
+
     if (
-      (currentUserRole === "am" || currentUserRole === "am_ceo") &&
-      (normalizedStatus === "approved" || normalizedStatus === "rejected")
+      typeof name !== "string" || !name.trim() ||
+      (packageId != null && (typeof packageId !== "string" || !packageId.trim())) ||
+      (sitesAssets !== undefined && !Array.isArray(sitesAssets)) ||
+      (originalSiteAssetIds !== undefined && !Array.isArray(originalSiteAssetIds)) ||
+      (teamMembers !== undefined && !Array.isArray(teamMembers))
     ) {
       return NextResponse.json(
-        { message: "AM users cannot mark templates as approved or rejected." },
-        { status: 403 },
-      );
-    }
-
-    const actorId =
-      actorIdInBody || (request.headers.get("x-actor-id") as string) || null;
-
-    if (!name?.trim() || !packageId?.trim()) {
-      return NextResponse.json(
-        { message: "Template name and package ID are required" },
+        { message: "A template name and valid template fields are required" },
         { status: 400 }
       );
     }
 
-    const assetTypeMap = await fetchAssetTypeMap({ includeInactive: true });
-    if (!assetTypeMap.size) {
+    const assetTypeMap = sitesAssets?.length
+      ? await fetchAssetTypeMap({ includeInactive: true })
+      : new Map();
+    if (sitesAssets?.length && !assetTypeMap.size) {
       return NextResponse.json(
         { message: "No asset types configured. Seed AssetType first." },
         { status: 500 }
@@ -83,8 +94,8 @@ export async function PUT(
         ? "other_asset"
         : assetTypeMap.keys().next().value;
 
-    const normalizedAssets = sitesAssets
-      .filter((asset: any) => asset?.name && asset.name.trim())
+    const normalizedAssets = (sitesAssets ?? [])
+      .filter((asset: any) => asset?.id != null || (typeof asset?.name === "string" && asset.name.trim()))
       .map((asset: any) => {
         const normalizedType = normalizeAssetTypeSlug(
           String(asset.type ?? fallbackType)
@@ -115,42 +126,54 @@ export async function PUT(
     };
 
     const validSitesAssets = normalizedAssets.map(({ asset, normalizedType }) => ({
-      type: normalizedType,
-      name: asset.name.trim(),
-      url: asset.url?.trim() || null,
-      description: asset.description?.trim() || null,
-      isRequired: Boolean(asset.isRequired),
-      defaultPostingFrequency: Math.max(
-        0,
-        Number.parseInt(String(asset.defaultPostingFrequency), 10) || 0
-      ),
-      ...postingCycleFromInput(asset),
-      defaultIdealDurationMinutes: Math.max(
-        1,
-        parseInt(asset.defaultIdealDurationMinutes) || 30
-      ),
-      defaultIdealDurationMinutesForPosting: normalizePostingDuration(
-        asset.defaultIdealDurationMinutesForPosting
-      ),
+      id: asset.id,
+      data: {
+        type: normalizedType,
+        name: typeof asset.name === "string" ? asset.name.trim() : "",
+        url: asset.url?.trim() || null,
+        description: asset.description?.trim() || null,
+        isRequired: Boolean(asset.isRequired),
+        defaultPostingFrequency:
+          asset.id != null && asset.defaultPostingFrequency === null
+            ? null
+            : Math.max(0, Number.parseInt(String(asset.defaultPostingFrequency), 10) || 0),
+        ...postingCycleFromInput(asset),
+        defaultIdealDurationMinutes:
+          asset.id != null && asset.defaultIdealDurationMinutes === null
+            ? null
+            : Math.max(1, Number.parseInt(String(asset.defaultIdealDurationMinutes), 10) || 30),
+        defaultIdealDurationMinutesForPosting: normalizePostingDuration(
+          asset.defaultIdealDurationMinutesForPosting
+        ),
+      },
     }));
 
     const validTeamMembers = teamMembers
-      .filter((member: any) => member.agentId && member.role)
+      ?.filter((member: any) => member.agentId && member.role)
       .map((member: any) => ({
         agentId: member.agentId,
         role: member.role.trim(),
         teamId:
           member.teamId && member.teamId !== "none" ? member.teamId : null,
-        assignedDate: new Date(),
       }));
 
     const updated = await prisma.$transaction(async (tx) => {
+      // Serialize edits and let in-flight foreign-key inserts finish before
+      // checking for posting tasks and assets that are safe to remove.
+      await tx.$queryRaw`SELECT id FROM "Template" WHERE id = ${templateId} FOR UPDATE`;
+      await tx.$queryRaw`SELECT id FROM "Assignment" WHERE "templateId" = ${templateId} ORDER BY id FOR UPDATE`;
+      await tx.$queryRaw`SELECT id FROM "TemplateSiteAsset" WHERE "templateId" = ${templateId} ORDER BY id FOR UPDATE`;
+
       const existing = await tx.template.findUnique({
         where: { id: templateId },
         include: {
+          sitesAssets: {
+            ...activeTemplateAssets,
+            select: { id: true, name: true },
+          },
           _count: {
             select: {
-              sitesAssets: true,
+              sitesAssets: activeTemplateAssets,
               templateTeamMembers: true,
               assignments: true,
             },
@@ -161,25 +184,77 @@ export async function PUT(
         throw new Error("NOT_FOUND");
       }
 
+      if (
+        (currentUserRole === "am" || currentUserRole === "am_ceo") &&
+        (normalizedStatus === "approved" || normalizedStatus === "rejected") &&
+        normalizedStatus !== normalizeTemplateStatus(existing.status)
+      ) {
+        return null;
+      }
+
+      const postingTask = await tx.task.findFirst({
+        where: templatePostingTasksWhere(templateId),
+        select: { id: true },
+      });
+      if (postingTask) throw new TemplateEditConflict(TEMPLATE_POSTING_LOCK_MESSAGE);
+
+      const existingAssetsById = new Map(existing.sitesAssets.map((asset) => [asset.id, asset]));
+      const originalIds = originalSiteAssetIds && new Set<number>(originalSiteAssetIds);
+      const staleAssetsMessage = "The site asset list has changed. Refresh the template and try again.";
+      if (
+        originalIds &&
+        (originalIds.size !== existingAssetsById.size ||
+          existing.sitesAssets.some(({ id }) => !originalIds.has(id)))
+      ) {
+        throw new TemplateEditConflict(staleAssetsMessage);
+      }
+      const retainedIds = new Set<number>();
+      for (const { id, data } of validSitesAssets) {
+        if (!data.name) {
+          throw new TemplateEditConflict("Every existing site asset must have a name.");
+        }
+        if (id == null) continue;
+        if (!existingAssetsById.has(id) || retainedIds.has(id)) {
+          throw new TemplateEditConflict(staleAssetsMessage);
+        }
+        retainedIds.add(id);
+      }
+
+      const removedAssets = sitesAssets === undefined ? [] : existing.sitesAssets.filter(
+        ({ id }) => !retainedIds.has(id)
+      );
       const updatedTemplate = await tx.template.update({
         where: { id: templateId },
         data: {
           name: name.trim(),
           description: description?.trim() || null,
           status: normalizedStatus,
-          packageId,
-          sitesAssets: {
-            deleteMany: {}, // Clear old ones
-            create: validSitesAssets,
+          packageId: packageId ?? existing.packageId,
+          sitesAssets: sitesAssets === undefined ? undefined : {
+            updateMany: removedAssets.length
+              ? {
+                  where: { id: { in: removedAssets.map(({ id }) => id) } },
+                  data: { [TEMPLATE_ASSET_REMOVED_FIELD]: true },
+                }
+              : undefined,
+            update: validSitesAssets.flatMap(({ id, data }) =>
+              id == null ? [] : [{ where: { id }, data }]
+            ),
+            create: validSitesAssets.flatMap(({ id, data }) => id == null ? [data] : []),
           },
-          templateTeamMembers: {
-            deleteMany: {}, // Clear old ones
-            create: validTeamMembers,
+          templateTeamMembers: validTeamMembers === undefined ? undefined : {
+            deleteMany: { agentId: { notIn: validTeamMembers.map(({ agentId }) => agentId) } },
+            upsert: validTeamMembers.map(({ agentId, role, teamId }) => ({
+              where: { templateId_agentId: { templateId, agentId } },
+              update: { role, teamId },
+              create: { agentId, role, teamId, assignedDate: new Date() },
+            })),
           },
         },
         include: {
           package: true,
           sitesAssets: {
+            ...activeTemplateAssets,
             include: { assetType: { select: { slug: true, label: true } } },
           },
           templateTeamMembers: {
@@ -190,13 +265,28 @@ export async function PUT(
           },
           _count: {
             select: {
-              sitesAssets: true,
+              sitesAssets: activeTemplateAssets,
               templateTeamMembers: true,
               assignments: true,
             },
           },
         },
       });
+
+      for (const { id, data } of validSitesAssets) {
+        const previousAsset = existingAssetsById.get(id);
+        if (!previousAsset || previousAsset.name === data.name) continue;
+        await tx.task.updateMany({
+          where: {
+            templateSiteAssetId: previousAsset.id,
+            assignmentId: { not: null },
+            name: templateAssetTaskName(previousAsset.name),
+            status: { notIn: historicalAssetTaskStatuses },
+            OR: [{ taskType: "regularjob" }, { taskType: null }],
+          },
+          data: { name: templateAssetTaskName(data.name) },
+        });
+      }
 
       const changes = diffChanges(
         sanitizeTemplate(existing),
@@ -209,17 +299,27 @@ export async function PUT(
           id: crypto.randomUUID(),
           entityType: "Template",
           entityId: updatedTemplate.id,
-          userId: actorId,
+          userId: currentUser.id,
           action: "update",
-          details: { changes },
+          details: { changes, removedAssetIds: removedAssets.map(({ id }) => id) },
         },
       });
 
       return updatedTemplate;
-    });
+    }, { timeout: 15_000 });
+
+    if (!updated) {
+      return NextResponse.json(
+        { message: "AM users cannot mark templates as approved or rejected." },
+        { status: 403 }
+      );
+    }
 
     return NextResponse.json(updated, { status: 200 });
   } catch (error: any) {
+    if (error instanceof TemplateEditConflict) {
+      return NextResponse.json({ message: error.message }, { status: 409 });
+    }
     if (error?.message === "NOT_FOUND") {
       return NextResponse.json(
         { message: "Template not found" },
@@ -279,6 +379,7 @@ export async function GET(
       include: {
         package: { select: { id: true, name: true } },
         sitesAssets: {
+          ...activeTemplateAssets,
           include: { assetType: { select: { slug: true, label: true } } },
         },
         templateTeamMembers: {
@@ -289,7 +390,7 @@ export async function GET(
         },
         _count: {
           select: {
-            sitesAssets: true,
+            sitesAssets: activeTemplateAssets,
             templateTeamMembers: true,
             assignments: true,
           },
@@ -304,7 +405,11 @@ export async function GET(
       );
     }
 
-    return NextResponse.json(template);
+    const postingTask = await prisma.task.findFirst({
+      where: templatePostingTasksWhere(templateId),
+      select: { id: true },
+    });
+    return NextResponse.json({ ...template, editLocked: postingTask !== null });
   } catch (error) {
     console.error("Error fetching template:", error);
     return NextResponse.json(

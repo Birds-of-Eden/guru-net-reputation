@@ -4,6 +4,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { TaskPriority, TaskStatus } from "@prisma/client";
 import { randomUUID } from "crypto";
 import prisma from "@/lib/prisma";
+import { activeTemplateAssetsWhere } from "@/lib/template-site-assets";
 import { isApprovedTemplateStatus } from "@/lib/template-status";
 
 export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
@@ -54,7 +55,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
 
     // 3. ✅ Generate Tasks for each team member × asset
     const assets = await prisma.templateSiteAsset.findMany({
-      where: { templateId },
+      where: { ...activeTemplateAssetsWhere, templateId },
     });
 
     const tasks = [];

@@ -1,6 +1,7 @@
 // app/api/tasks/[id]/update-status/route.ts
 import { NextRequest, NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
+import { TEMPLATE_ASSET_REMOVED_FIELD } from "@/lib/template-site-assets";
 import { TaskStatus } from "@prisma/client";
 
 /**
@@ -69,6 +70,9 @@ export async function PATCH(
 
       if (!currentTask) {
         throw new Error("TASK_NOT_FOUND");
+      }
+      if (currentTask.templateSiteAsset?.[TEMPLATE_ASSET_REMOVED_FIELD]) {
+        throw new Error("TEMPLATE_ASSET_REMOVED");
       }
 
       const oldStatus = currentTask.status;
@@ -189,6 +193,9 @@ export async function PATCH(
       { status: 200 }
     );
   } catch (error: any) {
+    if (error?.message === "TEMPLATE_ASSET_REMOVED") {
+      return NextResponse.json({ message: "This task's site was removed from the template." }, { status: 409 });
+    }
     if (error?.message === "TASK_NOT_FOUND") {
       return NextResponse.json(
         { message: "Task not found" },
