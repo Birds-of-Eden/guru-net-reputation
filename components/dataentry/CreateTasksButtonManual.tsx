@@ -97,7 +97,7 @@ export default function CreateTasksManualButton({
         {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ clientId, countsByType }),
+          body: JSON.stringify({ clientId, countsByType, dueDate: dueDate || undefined }),
         }
       );
 
@@ -106,68 +106,10 @@ export default function CreateTasksManualButton({
       if (!response.ok)
         throw new Error(data?.message || "Failed to create tasks");
 
-      const createdTasks: Array<{ id: string; dueDate?: string | null }> =
-        Array.isArray(data?.tasks) ? data.tasks : [];
-      const createdCount = Number(data?.created ?? createdTasks.length);
-
-      // Auto-assign to current session user
-      try {
-        const meRes = await fetch(`/api/auth/me`, { cache: "no-store" });
-        const me = await meRes.json().catch(() => ({} as any));
-        const userId = me?.user?.id as string | undefined;
-
-        if (!userId) {
-          toast.warning(
-            "Tasks created, but could not detect current user for assignment."
-          );
-        } else if (createdTasks.length === 0) {
-          toast.info(
-            data?.message || "No new tasks created (all counts were 0)"
-          );
-        } else {
-          const assignments = createdTasks.map((t) => ({
-            taskId: t.id,
-            agentId: userId,
-            note: "Auto-assigned to current user after manual generation",
-            dueDate: (() => {
-              if (dueDate && typeof dueDate === "string") {
-                const d = new Date(dueDate + "T12:00:00");
-                if (!Number.isNaN(d.getTime())) return d.toISOString();
-              }
-              if (t?.dueDate && typeof t.dueDate === "string") return t.dueDate;
-              const d = new Date();
-              d.setDate(d.getDate() + 7);
-              return d.toISOString();
-            })(),
-          }));
-
-          const distRes = await fetch(`/api/tasks/dataentry-distribute`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ clientId, assignments }),
-          });
-
-          if (distRes.ok) {
-            toast.success(
-              data?.message ||
-                `Created ${createdCount} task(s) and assigned to you`
-            );
-          } else {
-            const djson = await distRes.json().catch(() => ({}));
-            console.error("Assignment failed:", djson);
-            toast.warning(
-              `Created ${createdCount} task(s), but auto-assignment failed`
-            );
-          }
-        }
-      } catch (assignErr) {
-        console.error(assignErr);
-        toast.warning("Tasks created, but auto-assignment failed");
-      }
-
-      if (onTaskCreationComplete) onTaskCreationComplete();
+      if (data.assigned) toast.success(data.message);
+      else toast.info(data.message);
+      onTaskCreationComplete?.();
       setOpen(false);
-      window.location.reload();
     } catch (error: any) {
       console.error("Error creating tasks:", error);
       toast.error(error.message || "Failed to create tasks");
@@ -188,7 +130,7 @@ export default function CreateTasksManualButton({
         title={
           disabled
             ? "Tasks already created"
-            : "Create posting tasks for this client (button will hide after creation)"
+            : "Create posting tasks or recover unassigned tasks"
         }
       >
         {isCreating ? (
@@ -214,9 +156,9 @@ export default function CreateTasksManualButton({
               Task Generator
             </DialogTitle>
             <DialogDescription className="text-sm text-gray-600 dark:text-gray-400 mt-2">
-              Select asset types and specify how many cycles to create. Each cycle
-              creates tasks for all assets of that type (e.g., 5 cycles × 10 assets
-              = 50 tasks).
+              Set the target cycles per asset, including existing tasks. An optional
+              due date limits the target to that active posting period. Fixed
+              milestones keep their scheduled dates.
             </DialogDescription>
           </DialogHeader>
 
@@ -241,7 +183,7 @@ export default function CreateTasksManualButton({
                     </svg>
                   </div>
                   <span className="text-sm font-semibold text-blue-900 dark:text-blue-100">
-                    Total Tasks to Create
+                    Requested Tasks
                   </span>
                 </div>
                 <span className="text-3xl font-bold text-blue-600 dark:text-blue-400">

@@ -2,6 +2,8 @@
 
 import { type NextRequest, NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
+import { reviewAccess, triggerReviewedAsset } from "@/lib/qc-posting";
+import { PostingError } from "@/lib/data-entry-posting";
 import { TEMPLATE_ASSET_REMOVED_FIELD } from "@/lib/template-site-assets";
 
 type Rating = "Excellent" | "Good" | "Average" | "Lazy";
@@ -37,6 +39,7 @@ export async function PUT(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    const reviewer = await reviewAccess();
     const { id } = await params;
     const body = await request.json();
 
@@ -51,7 +54,6 @@ export async function PUT(
       grammar = 0,
       humanization = 0,
       // optional meta
-      reviewerId,
       notes,
     }: {
       performanceRating?: Rating;
@@ -61,7 +63,6 @@ export async function PUT(
       seo?: number;
       grammar?: number;
       humanization?: number;
-      reviewerId?: string;
       notes?: string;
     } = body ?? {};
 
@@ -92,7 +93,7 @@ export async function PUT(
 
     // ---- Ensure task exists & grab assignee for notification ----
     const existing = await prisma.task.findUnique({
-      where: { id },
+      where: { id, AND: reviewer.scope },
       select: {
         id: true,
         name: true,
@@ -121,13 +122,13 @@ export async function PUT(
       grammar: sGrammar,
       humanization: sHumanization,
       total, // 0..100
-      reviewerId: reviewerId ?? null,
+      reviewerId: reviewer.id,
       reviewedAt: new Date().toISOString(),
       notes: typeof notes === "string" ? notes : null,
     };
 
     const updatedTask = await prisma.task.update({
-      where: { id },
+      where: { id, AND: reviewer.scope, assignedToId: existing.assignedToId },
       data: {
         status: "qc_approved",
         performanceRating,
@@ -202,68 +203,23 @@ export async function PUT(
     // Includes: QC tasks, Asset Creation tasks, etc.
     const categoryName = existing.category?.name?.toLowerCase() || "";
     
-    const shouldTriggerPosting =
+    const shouldTriggerPosting = reviewer.independentReview && (
       categoryName.includes("qc") ||
       categoryName.includes("quality") ||
       categoryName.includes("asset creation") ||
       categoryName.includes("social asset") ||
       categoryName.includes("web2") ||
       categoryName.includes("content writing") ||
-      categoryName.includes("graphics");
-
-    console.log("🔍 Posting Trigger Check:", {
-      taskId: id,
-      categoryName: existing.category?.name,
-      shouldTriggerPosting,
-      hasTemplateAsset: !!existing.templateSiteAssetId,
-      hasAssignment: !!existing.assignmentId,
-    });
+      categoryName.includes("graphics"));
 
     if (shouldTriggerPosting && existing.templateSiteAssetId && existing.assignmentId) {
       try {
-        console.log(`🚀 Attempting to trigger posting for QC task ${id}...`);
-        
-        // Trigger posting task generation
-        const response = await fetch(
-          `${request.nextUrl.origin}/api/tasks/${id}/trigger-posting`,
-          {
-            method: "POST",
-            headers: {
-              "Content-Type": "application/json",
-              "x-user-id": reviewerId || "",
-              "x-actor-id": reviewerId || "",
-            },
-            body: JSON.stringify({
-              actorId: reviewerId,
-              forceOverride: false,
-            }),
-          }
-        );
-
-        if (response.ok) {
-          postingResult = await response.json();
-          postingTriggered = true;
-          console.log(
-            `✅ Auto-triggered posting for QC task ${id}:`,
-            postingResult.postingTasks?.length || 0,
-            "tasks created"
-          );
-        } else {
-          const errorData = await response.json();
-          console.warn(
-            `⚠️ Failed to auto-trigger posting for task ${id}:`,
-            errorData.message || errorData.error
-          );
-        }
+        postingResult = await triggerReviewedAsset(id);
+        postingTriggered = true;
       } catch (error) {
-        console.error("❌ Error auto-triggering posting:", error);
-        // Don't fail the whole request if posting fails
+        // Approval is already saved. Report the failed handoff for an authorized retry.
+        console.error("Error auto-triggering posting for task", id, error);
       }
-    } else if (shouldTriggerPosting) {
-      console.warn(`⚠️ Task ${id} missing required data for posting:`, {
-        hasTemplateAsset: !!existing.templateSiteAssetId,
-        hasAssignment: !!existing.assignmentId,
-      });
     }
 
     return NextResponse.json({
@@ -275,6 +231,9 @@ export async function PUT(
       },
     });
   } catch (error) {
+    if (error instanceof PostingError) {
+      return NextResponse.json({ error: error.message }, { status: error.status });
+    }
     console.error("Error approving task:", error);
     return NextResponse.json(
       { error: "Failed to approve task" },

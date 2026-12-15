@@ -7,8 +7,8 @@
 //   - who did it (impersonation aware), from where (IP, browser, page)
 //   - what it was before, what it is now, and a field-by-field / cell-by-cell diff
 //
-// Logging never blocks or breaks the original query: snapshots are read with the
-// raw client, the log is written in the background and every failure is swallowed.
+// The raw client avoids recursion. Standalone writes log in the background.
+// Transactional writes publish only after Prisma confirms the commit.
 
 import { AsyncLocalStorage } from "node:async_hooks";
 import { Prisma } from "@prisma/client";
@@ -105,6 +105,19 @@ const delegateName = (model: string) => model.charAt(0).toLowerCase() + model.sl
 
 type AuditScope = { suppressed?: boolean; resolving?: boolean };
 const scope = new AsyncLocalStorage<AuditScope>();
+
+type Publish = () => Promise<void>;
+const pendingAudit = new AsyncLocalStorage<Publish[]>();
+
+/** Scope one Prisma transaction, including batch execution and commit. A
+ * rejected transaction discards its entries, even if its callback succeeded. */
+export async function withCommittedAudit<T>(execute: () => Promise<T>): Promise<T> {
+  const pending: Publish[] = [];
+  const result = await pendingAudit.run(pending, execute);
+  // Each publisher handles its own errors. The transaction is already closed.
+  await Promise.allSettled(pending.map(publish => publish()));
+  return result;
+}
 
 /** Run `fn` without writing audit logs (bulk jobs, migrations, seeds). */
 export function withoutAudit<T>(fn: () => T): T {
@@ -385,7 +398,10 @@ async function writeEntries(
 // The extension hook
 // ---------------------------------------------------------------------------
 
-type HookParams = { model?: string; operation: string; args: any; query: (args: any) => Promise<any> };
+type HookParams = {
+  model?: string; operation: string; args: any; query: (args: any) => Promise<any>;
+  __internalParams?: { transaction?: unknown };
+};
 
 export function isAudited(model: string | undefined, operation: string) {
   return !!model && WRITE_OPS.has(operation) && !EXCLUDED_MODELS.has(model) && META.has(model);
@@ -394,7 +410,7 @@ export function isAudited(model: string | undefined, operation: string) {
 const onlyNoise = (data: any) =>
   !!data && typeof data === "object" && Object.keys(data).length > 0 && Object.keys(data).every((k) => NOISE_FIELDS.has(k));
 
-export async function auditedWrite(base: any, { model, operation, args, query }: HookParams) {
+export async function auditedWrite(base: any, { model, operation, args, query, __internalParams }: HookParams) {
   const st = scope.getStore();
   if (!isAudited(model, operation) || st?.suppressed || st?.resolving) return query(args);
   if ((operation === "update" || operation === "updateMany") && onlyNoise(args?.data)) return query(args);
@@ -420,8 +436,9 @@ export async function auditedWrite(base: any, { model, operation, args, query }:
   // 2) The real write — its result/errors are returned untouched
   const result = await query(args);
 
-  // 3) Build log entries in the background
-  void (async () => {
+  // 3) Keep the original snapshot, actor and timestamp. Delay both persistence
+  // and the realtime signal until the transaction has actually committed.
+  const publish = async () => {
     try {
       const ctx = await ctxP;
       const entries: Entry[] = [];
@@ -507,7 +524,12 @@ export async function auditedWrite(base: any, { model, operation, args, query }:
     } catch (err: any) {
       if (process.env.NODE_ENV === "development") console.error("[audit] failed:", err?.message);
     }
-  })();
+  };
+  // A standalone client call inside a transaction callback commits independently.
+  // Prisma 6 supplies transaction metadata for both batch and interactive queries.
+  const pending = pendingAudit.getStore();
+  if (pending && (!__internalParams || __internalParams.transaction)) pending.push(publish);
+  else void publish();
 
   return result;
 }

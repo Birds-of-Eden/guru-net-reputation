@@ -3,6 +3,7 @@
 import { NextResponse } from "next/server";
 import { NotificationType } from "@prisma/client";
 import prisma from "@/lib/prisma";
+import { POST_PREFIX, COMMUNICATION_PREFIX } from "@/lib/data-entry-posting";
 import { tasksWithoutRemovedAssets } from "@/lib/template-site-assets";
 
 export async function POST(request: Request) {
@@ -10,7 +11,7 @@ export async function POST(request: Request) {
     const body = await request.json();
     const {
       clientId,
-      assignments,
+      assignments: requested,
     }: {
       clientId: string;
       // UI sends the same ISO date for each item, but we accept per-assignment dueDate
@@ -22,13 +23,25 @@ export async function POST(request: Request) {
       }[];
     } = body;
 
-    if (!clientId || !assignments || !Array.isArray(assignments)) {
+    if (!clientId || !Array.isArray(requested)) {
       return NextResponse.json(
         { message: "Invalid request data" },
         { status: 400 }
       );
     }
 
+    // Stale tabs can still replay the old second POST after generation.
+    // The generator owns initial assignment and recovery for these two IDs.
+    // Explicit reassignment via PUT and ordinary tasks are unaffected.
+    const assignments = requested.filter(({ taskId }) =>
+      !taskId.startsWith(POST_PREFIX) && !taskId.startsWith(COMMUNICATION_PREFIX)
+    );
+    if (!assignments.length) {
+      return NextResponse.json({
+        message: "No changes. Retry posting generation to recover unassigned tasks.",
+        assignedTasks: 0, assignments: [],
+      });
+    }
     const agentIds = Array.from(new Set(assignments.map((a) => a.agentId)));
     const [client, agents] = await Promise.all([
       prisma.client.findUnique({

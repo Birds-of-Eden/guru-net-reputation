@@ -715,7 +715,6 @@ export default function DataEntryCompleteTasksPanel({
   const [lastUsedAgent, setLastUsedAgent] = useState<string | null>(null);
   const [agentSearchTerm, setAgentSearchTerm] = useState("");
   const [createTasksChoiceOpen, setCreateTasksChoiceOpen] = useState(false);
-  const [autoPostingDisabled, setAutoPostingDisabled] = useState(false);
   const [createNextChoiceOpen, setCreateNextChoiceOpen] = useState(false);
 
   // Content Writing Modal state
@@ -743,12 +742,6 @@ export default function DataEntryCompleteTasksPanel({
   const [monitoringModalOpen, setMonitoringModalOpen] = useState(false);
   const [selectedMonitoringTask, setSelectedMonitoringTask] =
     useState<DETask | null>(null);
-
-  // Button states from localStorage
-  const [showCreateTasksButton, setShowCreateTasksButton] = useState(true);
-  const [showRenewButton, setShowRenewButton] = useState(false);
-  const [showCreateNextButton, setShowCreateNextButton] = useState(false);
-  const [hasCreatedTasks, setHasCreatedTasks] = useState(false);
 
   const [creatingPosting, setCreatingPosting] = useState(false);
 
@@ -939,21 +932,9 @@ export default function DataEntryCompleteTasksPanel({
   }, []);
 
   const handleTaskCreationComplete = useCallback(() => {
-    setHasCreatedTasks(true);
     setCreateTasksChoiceOpen(false);
-    setShowCreateTasksButton(false);
-    setShowRenewButton(true);
-    refetchTasks();
+    void refetchTasks();
   }, [refetchTasks]);
-
-  const handleRenewComplete = useCallback(() => {
-    setShowRenewButton(false);
-    setShowCreateNextButton(true);
-  }, []);
-
-  const handleCreateNextComplete = useCallback(() => {
-    setShowCreateNextButton(false);
-  }, []);
 
   const resetModal = useCallback(() => {
     setSelected(null);
@@ -1181,29 +1162,6 @@ export default function DataEntryCompleteTasksPanel({
     setSelectedMonitoringTask(null);
   }, []);
 
-  // Check button states from localStorage on mount
-  useEffect(() => {
-    try {
-      if (typeof window !== "undefined" && clientId) {
-        const createTasksKey = `createTasksClicked_${clientId}`;
-        const renewKey = `renewClicked_${clientId}`;
-        const createNextKey = `createNextClicked_${clientId}`;
-
-        const createTasksClicked =
-          localStorage.getItem(createTasksKey) === "true";
-        const renewClicked = localStorage.getItem(renewKey) === "true";
-        const createNextClicked =
-          localStorage.getItem(createNextKey) === "true";
-
-        setShowCreateTasksButton(!createTasksClicked);
-        setShowRenewButton(createTasksClicked && !renewClicked);
-        setShowCreateNextButton(renewClicked && !createNextClicked);
-      }
-    } catch {
-      // Ignore localStorage errors
-    }
-  }, [clientId]);
-
   // Save password to localStorage when it changes
   useEffect(() => {
     if (password) {
@@ -1263,15 +1221,6 @@ export default function DataEntryCompleteTasksPanel({
       // Ignore localStorage errors
     }
   }, []);
-
-  useEffect(() => {
-    try {
-      const key = `postingTasksDone:${clientId}`;
-      if (clientId && localStorage.getItem(key) === "1") {
-        setAutoPostingDisabled(true);
-      }
-    } catch {}
-  }, [clientId]);
 
   return (
     <div className="space-y-6">
@@ -1371,28 +1320,25 @@ export default function DataEntryCompleteTasksPanel({
             </div>
             <>
               <div className="grid grid-cols-3 gap-4">
-                {showCreateTasksButton && (
-                  <Button
-                    onClick={handleCreateTasksChoiceOpen}
-                    className="bg-linear-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white rounded-lg font-medium transition-all duration-200 shadow-sm hover:shadow-md"
-                  >
-                    Create Posting Tasks
-                  </Button>
-                )}
+                <Button
+                  onClick={handleCreateTasksChoiceOpen}
+                  className="bg-linear-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white rounded-lg font-medium transition-all duration-200 shadow-sm hover:shadow-md"
+                >
+                  Create Posting Tasks
+                </Button>
 
                 {isDueOver && (
                   <RenewPostingTasksButton
                     clientId={clientId}
                     templateId={undefined}
                     packageMonths={packageMonths}
-                    onRenewComplete={handleRenewComplete}
                   />
                 )}
 
                 <CreateNextTasksAuto
                   clientId={clientId}
                   assigneeId={lastUsedAgent || undefined}
-                  onComplete={handleCreateNextComplete}
+                  onComplete={() => void refetchTasks()}
                 />
               </div>
               <Dialog
@@ -1407,14 +1353,11 @@ export default function DataEntryCompleteTasksPanel({
                     <div className="rounded-lg border p-4">
                       <div className="font-semibold mb-2">Auto</div>
                       <p className="text-sm text-muted-foreground mb-3">
-                        Automatically generate posting tasks from assets and
-                        auto-assign to a data_entry user.
+                        Create due posting tasks and recover unassigned tasks for your account.
                       </p>
                       <CreateTasksAuto
                         clientId={clientId}
                         onTaskCreationComplete={handleTaskCreationComplete}
-                        disabled={autoPostingDisabled}
-                        onAlreadyExists={() => setAutoPostingDisabled(true)}
                       />
                     </div>
                     <div className="rounded-lg border p-4">
@@ -1425,11 +1368,7 @@ export default function DataEntryCompleteTasksPanel({
                       </p>
                       <CreateTasksManualButton
                         clientId={clientId}
-                        onTaskCreationComplete={() => {
-                          setHasCreatedTasks(true);
-                          setCreateTasksChoiceOpen(false);
-                          refetchTasks();
-                        }}
+                        onTaskCreationComplete={handleTaskCreationComplete}
                       />
                     </div>
                   </div>

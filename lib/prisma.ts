@@ -5,7 +5,7 @@ import { PrismaPg } from "@prisma/adapter-pg";
 import { Pool } from "pg";
 import { realtime } from "./realtime/server";
 import { invalidateAuthCache } from "./auth-cache-store";
-import { auditedWrite } from "./audit/server";
+import { auditedWrite, withCommittedAudit } from "./audit/server";
 
 // Clear the short-lived auth cache (lib/auth-cache.ts) when users, roles or
 // permissions change. Done now and again shortly after, so a request that reads
@@ -175,7 +175,7 @@ async function initRoleCache() {
 }
 
 // ✅ Prisma v6: use $extends query hook instead of $use middleware
-const prisma = prismaBase.$extends({
+const extended = prismaBase.$extends({
   query: {
     task: {
       $allOperations({ operation, args, query }) {
@@ -294,6 +294,16 @@ const prisma = prismaBase.$extends({
       },
     },
   });
+
+// Wrap the actual transaction promise, not just the callback. Preserve Prisma's
+// overloads, lazy batch promises and transaction options unchanged.
+const prisma = new Proxy(extended, {
+  get(target, property, receiver) {
+    if (property !== "$transaction") return Reflect.get(target, property, receiver);
+    return (...args: unknown[]) =>
+      withCommittedAudit(() => Reflect.apply(target.$transaction, target, args));
+  },
+});
 
 export default prisma;
 
