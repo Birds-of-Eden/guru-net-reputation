@@ -31,22 +31,23 @@ interface AddPackageModalProps {
     type?: string;
   }) => void;
   isEdit?: boolean;
+  isDataEntryEdit?: boolean;
   initialData?: {
     id: string;
     name: string | null;
     description?: string | null;
-    totalMonths?: number;
+    totalMonths?: number | null;
     type?: string;
   };
   onUpdate?: (
     id: string,
     updatedPackage: {
       name: string;
-      description?: string;
-      totalMonths?: number;
+      description?: string | null;
+      totalMonths?: number | null;
       type?: string;
     }
-  ) => void;
+  ) => Promise<void>;
 }
 
 export function AddPackageModal({
@@ -54,9 +55,11 @@ export function AddPackageModal({
   onClose,
   onAdd,
   isEdit = false,
+  isDataEntryEdit = false,
   initialData,
   onUpdate,
 }: AddPackageModalProps) {
+  const [saving, setSaving] = useState(false);
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
   const [totalMonths, setTotalMonths] = useState<number | "">("");
@@ -95,14 +98,16 @@ export function AddPackageModal({
       (Number(totalMonths) < 1 || Number(totalMonths) > 120)
     ) {
       newErrors.totalMonths = "Months must be between 1 and 120";
+    } else if (isDataEntryEdit && totalMonths !== "" && !Number.isInteger(totalMonths)) {
+      newErrors.totalMonths = "Duration must be a whole number of months";
     }
 
     setErrors(newErrors);
     return Object.keys(newErrors).length === 0;
   };
 
-  const handleSubmit = () => {
-    if (!validateForm()) {
+  const handleSubmit = async () => {
+    if (saving || !validateForm()) {
       return;
     }
 
@@ -114,6 +119,20 @@ export function AddPackageModal({
     };
 
     if (isEdit && initialData && onUpdate) {
+      if (isDataEntryEdit) {
+        // The parent closes this dialog only after the PUT succeeds.
+        setSaving(true);
+        try {
+          await onUpdate(initialData.id, {
+            ...pkgData,
+            description: pkgData.description ?? null,
+            totalMonths: pkgData.totalMonths ?? null,
+          });
+        } finally {
+          setSaving(false);
+        }
+        return;
+      }
       onUpdate(initialData.id, pkgData);
     } else {
       onAdd(pkgData);
@@ -129,6 +148,7 @@ export function AddPackageModal({
   };
 
   const handleClose = () => {
+    if (saving) return;
     setErrors({});
     onClose();
   };
@@ -166,6 +186,7 @@ export function AddPackageModal({
             </Label>
             <Input
               id="name"
+              disabled={saving}
               value={name}
               onChange={(e) => {
                 setName(e.target.value);
@@ -197,7 +218,7 @@ export function AddPackageModal({
               <Tag className="h-4 w-4" />
               Orm Type *
             </Label>
-            <Select value={type} onValueChange={setType}>
+            <Select value={type} onValueChange={setType} disabled={saving}>
               <SelectTrigger className="transition-all duration-200 focus:border-blue-500 focus:ring-blue-200">
                 <SelectValue placeholder="Select package type" />
               </SelectTrigger>
@@ -224,6 +245,7 @@ export function AddPackageModal({
             </Label>
             <Textarea
               id="description"
+              disabled={saving}
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               placeholder="Describe your package..."
@@ -247,6 +269,7 @@ export function AddPackageModal({
             </Label>
             <Input
               id="totalMonths"
+              disabled={saving}
               type="number"
               min="1"
               max="120"
@@ -282,6 +305,7 @@ export function AddPackageModal({
           <Button
             variant="outline"
             onClick={handleClose}
+            disabled={saving}
             className="flex-1 transition-all duration-200 hover:bg-gray-100 dark:hover:bg-muted"
           >
             Cancel
@@ -289,9 +313,11 @@ export function AddPackageModal({
           <Button
             type="submit"
             onClick={handleSubmit}
+            disabled={saving}
+            aria-busy={saving}
             className="flex-1 bg-blue-600 hover:bg-blue-700 transition-all duration-200 shadow-sm"
           >
-            {isEdit ? "Update Package" : "Create Package"}
+            {saving ? "Updating..." : isEdit ? "Update Package" : "Create Package"}
           </Button>
         </DialogFooter>
       </DialogContent>

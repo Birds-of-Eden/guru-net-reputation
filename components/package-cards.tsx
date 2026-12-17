@@ -4,6 +4,7 @@
 
 import { useState, useMemo } from "react";
 import useSWR from "swr";
+import { toast } from "sonner";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import {
@@ -53,7 +54,7 @@ interface Package {
   description?: string | null;
   createdAt?: string;
   updatedAt?: string;
-  totalMonths?: number;
+  totalMonths?: number | null;
   type?: string;
   stats?: PackageStats;
 }
@@ -74,6 +75,7 @@ export function PackageCards() {
     .trim()
     .toLowerCase();
   const shouldHideDraftAttention = ["am", "am_ceo"].includes(userRole);
+  const isDataEntry = userRole === "data_entry";
 
   // ⚡ OPTIMIZED: Use SWR for automatic caching and revalidation
   const jsonFetcher = async (url: string) => {
@@ -123,7 +125,7 @@ export function PackageCards() {
 
   const updatePackage = async (
     id: string,
-    updatedData: { name: string; description?: string; type?: string }
+    updatedData: Pick<Package, "description" | "totalMonths" | "type"> & { name: string }
   ) => {
     try {
       const response = await fetch(`/api/zisanpackages/${id}`, {
@@ -145,11 +147,14 @@ export function PackageCards() {
 
       await response.json();
       setEditingPackage(null);
+      if (isDataEntry) toast.success("Package updated successfully");
       // ⚡ OPTIMIZED: Use SWR mutate for instant refresh
       await mutatePackages();
     } catch (error: any) {
       console.error("Error updating package:", error);
-      alert(error.message || "Error updating package");
+      alert(isDataEntry && error instanceof TypeError
+        ? "Could not confirm the package update. Check your connection and try again."
+        : error.message || "Error updating package");
     }
   };
 
@@ -640,6 +645,7 @@ export function PackageCards() {
         isOpen={!!editingPackage}
         onClose={() => setEditingPackage(null)}
         isEdit={true}
+        isDataEntryEdit={isDataEntry}
         initialData={editingPackage || undefined}
         onUpdate={updatePackage}
         onAdd={() => {}}

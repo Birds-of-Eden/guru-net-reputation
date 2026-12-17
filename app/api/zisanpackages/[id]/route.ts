@@ -1,6 +1,9 @@
 // app/api/zisanpackages/[id]/route.ts
 
 import { NextRequest, NextResponse } from "next/server";
+import { PackageType } from "@prisma/client";
+import { z } from "zod";
+import { getAuthUser } from "@/lib/getAuthUser";
 import prisma from "@/lib/prisma";
 import { logActivity } from "@/lib/logActivity";
 import { diffChanges, sanitizePackage } from "@/utils/audit";
@@ -43,6 +46,16 @@ export async function GET(
   }
 }
 
+// Omitted fields keep their old values. Explicit null clears optional fields.
+const dataEntryUpdate = z.object({
+  name: z.string().trim().min(2, "Package name must be at least 2 characters").optional(),
+  description: z.string().trim().nullable().optional(),
+  type: z.enum(PackageType, { error: "Invalid package type" }).optional(),
+  totalMonths: z.number().int("Duration must be a whole number of months")
+    .min(1, "Months must be between 1 and 120")
+    .max(120, "Months must be between 1 and 120").nullable().optional(),
+}).refine((data) => Object.keys(data).length > 0, "Provide at least one package field");
+
 // ✅ PUT - Update Package (with audit log)
 export async function PUT(
   req: NextRequest,
@@ -50,10 +63,27 @@ export async function PUT(
 ) {
   const { id } = await context.params;
 
+  let isDataEntry = false;
   try {
-    const body = await req.json();
+    const user = await getAuthUser();
+    if (!user?.id) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+    isDataEntry = user.role === "data_entry";
+    if (isDataEntry && !user.permissions?.includes("package_edit")) {
+      return NextResponse.json({ error: "You do not have permission to edit packages." }, { status: 403 });
+    }
+
+    let body = await req.json();
+    if (isDataEntry) {
+      const parsed = dataEntryUpdate.safeParse(body);
+      if (!parsed.success) {
+        return NextResponse.json({ error: parsed.error.issues[0].message }, { status: 400 });
+      }
+      body = parsed.data;
+    }
     const { name, description, type, totalMonths } = body;
-    const actorId =
+    const actorId = isDataEntry ? user.id :
       (typeof body.actorId === "string" && body.actorId) ||
       (typeof (req.headers.get("x-actor-id") || "") === "string" &&
         (req.headers.get("x-actor-id") as string)) ||
@@ -100,11 +130,23 @@ export async function PUT(
 
     return NextResponse.json(updated);
   } catch (error: any) {
+    if (isDataEntry && error instanceof SyntaxError) {
+      return NextResponse.json({ error: "Invalid package update JSON." }, { status: 400 });
+    }
+    if (isDataEntry && error?.code === "P2002" && error.meta?.target?.includes("name")) {
+      return NextResponse.json(
+        { error: "A package with this name already exists. Choose a different name." },
+        { status: 409 }
+      );
+    }
     if (error?.message === "NOT_FOUND") {
       return NextResponse.json({ error: "Package not found" }, { status: 404 });
     }
     console.error("Update failed", error);
-    return NextResponse.json({ error: "Update failed" }, { status: 500 });
+    return NextResponse.json(
+      { error: isDataEntry ? "Could not save the package. Please try again." : "Update failed" },
+      { status: 500 }
+    );
   }
 }
 
