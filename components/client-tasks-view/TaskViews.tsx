@@ -115,21 +115,17 @@ function VirtualizedList<T>({
     }
   }, [items.length]);
 
-  const startIndex = Math.max(
-    0,
-    Math.floor(scrollTop / estimatedItemHeight) - overscan,
-  );
-  const visibleCount =
-    Math.ceil(viewportHeight / estimatedItemHeight) + overscan * 2;
-  const endIndex = Math.min(items.length, startIndex + visibleCount);
-  const offsetY = startIndex * estimatedItemHeight;
+  // Let the page own vertical scrolling; a nested 75vh scroller created a
+  // second scrollbar inside the task panel.
+  const startIndex = 0;
+  const endIndex = items.length;
+  const offsetY = 0;
   const totalHeight = items.length * estimatedItemHeight;
 
   return (
     <div
       ref={containerRef}
-      className="virtualized-task-list"
-      style={{ maxHeight: "75vh", overflowY: "auto" }}
+      className="virtualized-task-list overflow-visible"
       onScroll={onScroll}
     >
       <div style={{ height: totalHeight, position: "relative" }}>

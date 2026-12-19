@@ -206,7 +206,7 @@ interface Agent {
 }
 
 // ===== Storage keys =====
-const PAGE_SIZE = 1000; // load all tasks in one request for full lists
+const API_PAGE_SIZE = 100; // Keep requests within the API's bounded page limit.
 const RUN_KEY = "runningTaskTimer"; // only the actively running timer
 const PAUSE_KEY = "pausedTaskTimer"; // at most one paused task
 const LOCK_KEY = "globalTimerLock"; // navigation lock
@@ -221,6 +221,39 @@ const EXCLUDED_CATEGORIES = ["Social Communication"];
 
 type StoredTimer = TimerState & { savedAt?: number; agentId?: string };
 type QueuedTimerEvent = { taskId: string; reason: string; timestamp: string };
+
+async function fetchAllTaskPages(url: string) {
+  const firstUrl = new URL(url, window.location.origin);
+  firstUrl.searchParams.set("pageSize", String(API_PAGE_SIZE));
+  firstUrl.searchParams.set("page", "1");
+
+  const fetchPage = async (pageUrl: URL) => {
+    const response = await fetch(pageUrl.toString(), { cache: "no-store" });
+    if (!response.ok) {
+      const payload = await response.json().catch(() => ({}));
+      throw new Error(
+        payload?.error || payload?.message || `Failed to fetch tasks (${response.status})`,
+      );
+    }
+    return response.json();
+  };
+
+  const firstPage = await fetchPage(firstUrl);
+  const pages = [firstPage];
+  for (let page = 2; page <= firstPage.totalPages; page += 1) {
+    const pageUrl = new URL(firstUrl);
+    pageUrl.searchParams.set("page", String(page));
+    pages.push(await fetchPage(pageUrl));
+  }
+
+  const seen = new Set<string>();
+  const tasks = pages.flatMap((page) => page.tasks ?? []).filter((task: Task) => {
+    if (seen.has(task.id)) return false;
+    seen.add(task.id);
+    return true;
+  });
+  return { ...firstPage, tasks };
+}
 
 /* =========================
    Utils
@@ -606,7 +639,7 @@ export function ClientTasksView({
       const params = new URLSearchParams();
       params.set("agentId", agentId);
       params.set("page", String(page));
-      params.set("pageSize", String(PAGE_SIZE));
+      params.set("pageSize", String(API_PAGE_SIZE));
       if (mergedExcludedCategories.length > 0) {
         params.set("excludeCategories", mergedExcludedCategories.join(","));
       }
@@ -628,7 +661,7 @@ export function ClientTasksView({
     const params = new URLSearchParams();
     params.set("agentId", agentId);
     params.set("status", "completed");
-    params.set("pageSize", "1000"); // Large number to get all completed tasks
+    params.set("pageSize", String(API_PAGE_SIZE));
     if (mergedExcludedCategories.length > 0) {
       params.set("excludeCategories", mergedExcludedCategories.join(","));
     }
@@ -652,18 +685,7 @@ export function ClientTasksView({
     mutate,
   } = useSWR(
     taskKey,
-    async (url: string) => {
-      const res = await fetch(url, { cache: "no-store" });
-      if (!res.ok) {
-        const payload = await res.json().catch(() => ({}));
-        const message =
-          payload?.error ||
-          payload?.message ||
-          `Failed to fetch tasks (${res.status})`;
-        throw new Error(message);
-      }
-      return res.json();
-    },
+    fetchAllTaskPages,
     {
       keepPreviousData: true,
     },
@@ -674,18 +696,7 @@ export function ClientTasksView({
     error: completedTasksError,
     isLoading: isLoadingCompletedTasks,
     mutate: mutateCompletedTasks,
-  } = useSWR(completedTasksKey, async (url: string) => {
-    const res = await fetch(url, { cache: "no-store" });
-    if (!res.ok) {
-      const payload = await res.json().catch(() => ({}));
-      const message =
-        payload?.error ||
-        payload?.message ||
-        `Failed to fetch completed tasks (${res.status})`;
-      throw new Error(message);
-    }
-    return res.json();
-  });
+  } = useSWR(completedTasksKey, fetchAllTaskPages);
 
   const tasksFromServer = useMemo(
     () => (taskResponse?.tasks as Task[]) ?? [],

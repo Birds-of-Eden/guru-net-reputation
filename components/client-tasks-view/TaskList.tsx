@@ -174,10 +174,19 @@ export default function TaskList({
     completed: 1,
   });
 
+  // A status change can shrink the current result set below its current page.
+  useEffect(() => {
+    setPageByTab((pages) =>
+      Object.fromEntries(Object.keys(pages).map((tab) => [tab, 1]))
+    );
+  }, [statusFilter, searchTerm, priorityFilter]);
+
   // Always keep in_progress tasks at top
+  const isInProgressTask = (task: Task) =>
+    String(task.status).trim().toLowerCase().replace(/[\s-]+/g, "_") === "in_progress";
   const sortWithInProgressFirst = (list: Task[]) => {
-    const inProgress = list.filter((t) => t.status === "in_progress");
-    const others = list.filter((t) => t.status !== "in_progress");
+    const inProgress = list.filter(isInProgressTask);
+    const others = list.filter((t) => !isInProgressTask(t));
     return [...inProgress, ...others];
   };
 
@@ -437,17 +446,20 @@ export default function TaskList({
     filteredTasks,
   ]);
 
-  // Step 2: Sort with in_progress tasks first, then apply pinned logic
+  // Step 2: Apply the All Status priority, preserving each group’s tab order.
   const sortedTasks = useMemo(() => {
-    // First sort with in_progress first
-    const baseSorted = sortWithInProgressFirst(rawTabTasks);
+    const baseSorted = statusFilter === "all"
+      ? sortWithInProgressFirst(rawTabTasks)
+      : rawTabTasks;
 
     // Then apply pinned timer logic
     const pinnedTaskId =
       pinnedTask?.id ?? timerState?.taskId ?? pausedTimer?.taskId ?? null;
     const resolvedPinned =
       (pinnedTaskId &&
-        (pinnedTask ?? tasks.find((t) => t.id === pinnedTaskId))) ||
+        (baseSorted.find((t) => t.id === pinnedTaskId) ??
+          tasks.find((t) => t.id === pinnedTaskId) ??
+          pinnedTask)) ||
       null;
 
     // Only include pinned task if it belongs to the current tab
@@ -456,31 +468,26 @@ export default function TaskList({
     const unpinnedTasks = shouldIncludePinned
       ? baseSorted.filter((t) => t.id !== resolvedPinned.id)
       : baseSorted;
-
-    const indexById = new Map<string, number>();
-    for (let i = 0; i < unpinnedTasks.length; i++) {
-      indexById.set(unpinnedTasks[i].id, i);
-    }
-
-    const sorted = [...unpinnedTasks].sort((a, b) => {
-      return (indexById.get(a.id) ?? 0) - (indexById.get(b.id) ?? 0);
-    });
-
-    // Place pinned task at the very top if it exists and belongs to current tab
-    return shouldIncludePinned && resolvedPinned
-      ? [resolvedPinned, ...sorted]
-      : sorted;
-  }, [rawTabTasks, pinnedTask, timerState, pausedTimer, tasks]);
+    // Under All Status, keep non-progress pinned tasks behind every in-progress
+    // task. For an individual status filter, retain the existing pin-to-top behavior.
+    const canPinToTop =
+      statusFilter !== "all" ||
+      Boolean(resolvedPinned && isInProgressTask(resolvedPinned));
+    return shouldIncludePinned && resolvedPinned && canPinToTop
+      ? [resolvedPinned, ...unpinnedTasks]
+      : baseSorted;
+  }, [rawTabTasks, pinnedTask, timerState, pausedTimer, tasks, statusFilter]);
 
   // Step 3: Paginate after sorting
-  const currentPage = pageByTab[activeTab] ?? 1;
+  const totalPages = Math.ceil(sortedTasks.length / PAGE_SIZE);
+  const currentPage = Math.min(
+    pageByTab[activeTab] ?? 1,
+    Math.max(totalPages, 1),
+  );
   const paginatedTasks = useMemo(() => {
     const start = (currentPage - 1) * PAGE_SIZE;
     return sortedTasks.slice(start, start + PAGE_SIZE);
   }, [sortedTasks, currentPage]);
-
-  // Step 4: Calculate total pages
-  const totalPages = Math.ceil(sortedTasks.length / PAGE_SIZE);
 
   // Apply show more/less logic
   useEffect(() => {
@@ -777,6 +784,19 @@ export default function TaskList({
                 {/* Pagination UI */}
                 {totalPages > 1 && (
                   <div className="flex justify-center gap-2 mt-8">
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      disabled={currentPage === 1}
+                      onClick={() =>
+                        setPageByTab((prev) => ({
+                          ...prev,
+                          [activeTab]: currentPage - 1,
+                        }))
+                      }
+                    >
+                      Previous
+                    </Button>
                     {Array.from({ length: totalPages }).map((_, i) => {
                       const p = i + 1;
                       return (
@@ -795,6 +815,19 @@ export default function TaskList({
                         </Button>
                       );
                     })}
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      disabled={currentPage === totalPages}
+                      onClick={() =>
+                        setPageByTab((prev) => ({
+                          ...prev,
+                          [activeTab]: currentPage + 1,
+                        }))
+                      }
+                    >
+                      Next
+                    </Button>
                   </div>
                 )}
               </TabsContent>
@@ -810,7 +843,13 @@ export default function TaskList({
                   <p className="text-lg font-bold text-gray-700 dark:text-gray-300">
                     Showing{" "}
                     <span className="text-violet-700 dark:text-violet-400 text-xl">
-                      {paginatedTasks.length}
+                      {sortedTasks.length === 0
+                        ? 0
+                        : (currentPage - 1) * PAGE_SIZE + 1}
+                    </span>{" "}
+                    –{" "}
+                    <span className="text-violet-700 dark:text-violet-400 text-xl">
+                      {Math.min(currentPage * PAGE_SIZE, sortedTasks.length)}
                     </span>{" "}
                     of{" "}
                     <span className="text-gray-900 dark:text-gray-50 text-xl">

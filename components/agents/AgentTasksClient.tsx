@@ -53,9 +53,12 @@ export default function AgentTasksClient({
 
   // Filter instantly in-memory
   const filteredTasks = useMemo(() => {
-    if (selectedClientId === "") return tasks;
-    if (selectedClientId === "no-client") return tasks.filter((t) => !t.client);
-    return tasks.filter((t) => t.client?.id === selectedClientId);
+    const filtered = selectedClientId === ""
+      ? tasks
+      : selectedClientId === "no-client"
+        ? tasks.filter((t) => !t.client)
+        : tasks.filter((t) => t.client?.id === selectedClientId);
+    return [...filtered].sort((a, b) => Number(b.status === "in_progress") - Number(a.status === "in_progress"));
   }, [tasks, selectedClientId]);
 
   // KPIs from filtered set
