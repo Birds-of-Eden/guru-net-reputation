@@ -7,7 +7,12 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { cn } from "@/lib/utils";
 
-type CycleTask = { id: string; name?: string | null; status?: string | null };
+type CycleTask = {
+  id: string;
+  name?: string | null;
+  status?: string | null;
+  dueDate?: Date | string | null;
+};
 
 const DONE = new Set(["completed", "complete", "done", "finished", "qc_approved", "approved"]);
 const norm = (s?: string | null) => String(s ?? "").trim().toLowerCase().replace(/[\s-]+/g, "_");
@@ -27,18 +32,28 @@ export function TaskCycleTabs<T extends CycleTask>({
   renderTask: (task: T) => ReactNode;
 }) {
   const groups = useMemo(() => {
-    const map = new Map<number | "other", T[]>();
+    // A task's numeric suffix is a per-asset sequence. Assets on alternate
+    // months therefore have smaller suffixes than monthly assets, even when
+    // they are due in the same package month. Group dated tasks by due day so
+    // one tab represents the actual scheduled cycle across all assets.
+    const map = new Map<string, { order: number; tasks: T[] }>();
     for (const t of tasks) {
-      const c = cycleOf(t.name);
-      const key = c ?? "other";
-      if (!map.has(key)) map.set(key, []);
-      map.get(key)!.push(t);
+      const date = t.dueDate ? new Date(t.dueDate) : null;
+      const hasDate = date && Number.isFinite(date.getTime());
+      const key = hasDate
+        ? `date:${date!.getFullYear()}-${String(date!.getMonth() + 1).padStart(2, "0")}-${String(date!.getDate()).padStart(2, "0")}`
+        : `cycle:${cycleOf(t.name) ?? "other"}`;
+      const order = hasDate
+        ? new Date(date!.getFullYear(), date!.getMonth(), date!.getDate()).getTime()
+        : cycleOf(t.name) ?? Number.MAX_SAFE_INTEGER;
+      if (!map.has(key)) map.set(key, { order, tasks: [] });
+      map.get(key)!.tasks.push(t);
     }
-    return Array.from(map.entries())
-      .sort(([a], [b]) => (a === "other" ? 1 : b === "other" ? -1 : a - b))
-      .map(([key, list]) => ({
-        key: String(key),
-        label: key === "other" ? "Other" : `Task-${key}`,
+    return Array.from(map.values())
+      .sort((a, b) => a.order - b.order)
+      .map(({ tasks: list }, index) => ({
+        key: String(index + 1),
+        label: `Task-${index + 1}`,
         tasks: list,
         done: list.filter((t) => DONE.has(norm(t.status))).length,
       }));

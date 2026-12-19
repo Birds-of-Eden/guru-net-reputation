@@ -252,16 +252,16 @@ const cycleCollator = new Intl.Collator(undefined, {
   sensitivity: "base",
 });
 
-/** Cycle 1 of every site, then cycle 2, 3, … ; same cycle → site name, then due date */
+/** Scheduled tasks stay in due-date order, independent of per-site suffixes. */
 const compareByCycle = (a: any, b: any) => {
+  const da = a?.dueDate ? new Date(a.dueDate).getTime() : Number.POSITIVE_INFINITY;
+  const db = b?.dueDate ? new Date(b.dueDate).getTime() : Number.POSITIVE_INFINITY;
+  if (da !== db) return da < db ? -1 : 1;
   const ca = getCycleInfo(a?.name);
   const cb = getCycleInfo(b?.name);
   if (ca.cycle !== cb.cycle) return ca.cycle < cb.cycle ? -1 : 1;
   const byName = cycleCollator.compare(ca.base, cb.base);
   if (byName !== 0) return byName;
-  const da = a?.dueDate ? new Date(a.dueDate).getTime() : Number.POSITIVE_INFINITY;
-  const db = b?.dueDate ? new Date(b.dueDate).getTime() : Number.POSITIVE_INFINITY;
-  if (da !== db) return da < db ? -1 : 1;
   return String(a?.id ?? "").localeCompare(String(b?.id ?? ""));
 };
 
@@ -804,7 +804,8 @@ export default function DataEntryCompleteTasksPanel({
       result = result.filter((t) => t.priority === priorityFilter);
     }
 
-    // Cycle-based order: cycle 1 → 2 → 3 … (pagination follows this order)
+    // Date order lets tasks inserted between existing dates appear in the
+    // correct cycle position; suffixes are per asset and can drift.
     return [...result].sort(compareByCycle);
   }, [tasks, deferredSearch, statusFilter, priorityFilter]);
 
@@ -1058,6 +1059,7 @@ export default function DataEntryCompleteTasksPanel({
           completedAt: completedAt.toISOString(),
           actualDurationMinutes: selected.idealDurationMinutes ?? undefined,
           dataEntryReport: {
+            submittedByUserId: user?.id,
             completedByUserId: doneBy,
             completedByName:
               doneByName,
@@ -1413,7 +1415,7 @@ export default function DataEntryCompleteTasksPanel({
               <span className="font-bold text-slate-800 dark:text-foreground">
                 {filteredTasks.length}
               </span>{" "}
-              tasks · sorted by cycle
+              tasks · sorted by due date
             </div>
             <label className="flex items-center gap-2 text-sm text-slate-600 dark:text-muted-foreground">
               Rows per page

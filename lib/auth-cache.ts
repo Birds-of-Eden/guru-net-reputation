@@ -16,9 +16,18 @@ const MAX_ENTRIES = 5_000;
 function loadUser(userId: string) {
   return prisma.user.findUnique({
     where: { id: userId },
-    include: {
+    select: {
+      id: true,
+      name: true,
+      email: true,
+      image: true,
+      roleId: true,
+      clientId: true,
       role: {
-        include: { rolePermissions: { include: { permission: true } } },
+        select: {
+          name: true,
+          rolePermissions: { select: { permission: { select: { id: true, name: true } } } },
+        },
       },
     },
   });

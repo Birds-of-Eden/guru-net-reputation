@@ -46,11 +46,12 @@ const dueDayKey = (dueDate: unknown): string | null => {
  *
  * Why: with Posting Cycles (alternate months etc.) sites skip periods, so their
  * numbers drift apart - "Medium Task -5" (4 Jan) and "Tumblr Task -5" (2 Feb)
- * are different periods. Grouping by "-N" mixed them into one cycle. Tasks due
- * on the same day form one cycle instead, numbered 1, 2, 3... in date order.
+ * are different periods. Grouping by "-N" mixed them into one cycle. Every
+ * dated task, including manually created postings, is grouped by due day and
+ * numbered 1, 2, 3... in date order.
  *
- * Tasks without a due date fall back to grouping by "-N". Manual tasks keep
- * their own groups.
+ * Tasks without a due date fall back to grouping by "-N"; undated manual
+ * tasks keep their own groups.
  */
 export const groupTasksByCycle = (tasks: Task[]): CycleGroup[] => {
   type Entry = { task: Task; info: ReturnType<typeof extractCycleInfo>; day: string | null };
@@ -66,7 +67,7 @@ export const groupTasksByCycle = (tasks: Task[]): CycleGroup[] => {
   const daySlots = new Map<string, { tasks: Task[] }[]>();
 
   const dated = entries
-    .filter((e) => !e.info.isManual && e.info.cycle > 0 && e.day)
+    .filter((e) => e.info.cycle > 0 && e.day)
     .sort((a, b) => (a.day! < b.day! ? -1 : a.day! > b.day! ? 1 : a.info.cycle - b.info.cycle));
 
   for (const e of dated) {
@@ -81,17 +82,19 @@ export const groupTasksByCycle = (tasks: Task[]): CycleGroup[] => {
   }
 
   for (const e of entries) {
-    if (e.info.isManual) {
-      const key = `manual_${e.info.cycleLabel || "nocycle"}`;
-      manualGroups[key] ??= {
-        cycle: e.info.cycle,
-        label: e.info.cycleLabel,
-        baseName: e.info.baseName,
-        tasks: [],
-        isManual: true,
-      };
-      manualGroups[key].tasks.push(e.task);
-    } else if (!(e.info.cycle > 0 && e.day)) {
+    if (!(e.info.cycle > 0 && e.day)) {
+      if (e.info.isManual) {
+        const key = `manual_${e.info.cycleLabel || "nocycle"}`;
+        manualGroups[key] ??= {
+          cycle: e.info.cycle,
+          label: e.info.cycleLabel,
+          baseName: e.info.baseName,
+          tasks: [],
+          isManual: true,
+        };
+        manualGroups[key].tasks.push(e.task);
+        continue;
+      }
       const key = e.info.cycleLabel || "_nocycle";
       fallbackGroups[key] ??= {
         cycle: e.info.cycle,

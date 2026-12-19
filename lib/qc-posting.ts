@@ -33,7 +33,12 @@ export async function reviewAccess() {
   // dialog records a review but keeps generation under its dashboard controls.
   const scope: Prisma.TaskWhereInput = role === "qc"
     ? { assignedTo: { is: { qcId: actor.id } } }
-    : role === "data_entry" ? { assignedToId: actor.id } : {};
+    : role === "data_entry" ? {
+        dataEntryReport: {
+          path: ["submittedByUserId"],
+          equals: actor.id,
+        },
+      } : {};
   return { id: actor.id, scope, independentReview: role !== "data_entry" };
 }
 

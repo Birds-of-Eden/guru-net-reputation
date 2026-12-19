@@ -48,6 +48,7 @@ export default function CreateTasksManualButton({
   const [assetTypes, setAssetTypes] = useState<string[]>(FALLBACK_TYPES);
   const [countsByType, setCountsByType] = useState<Record<string, number>>({});
   const [assetCountsByType, setAssetCountsByType] = useState<Record<string, number>>({});
+  const [progressByType, setProgressByType] = useState<Record<string, { generated: number; nextSequence: string | null }>>({});
 
   useEffect(() => {
     if (!open) return;
@@ -73,6 +74,7 @@ export default function CreateTasksManualButton({
         if (res.ok) {
           const data = await res.json();
           setAssetCountsByType(data.byType || {});
+          setProgressByType(data.progressByType || {});
         }
       } catch (err) {
         console.error("Failed to fetch asset counts:", err);
@@ -156,9 +158,9 @@ export default function CreateTasksManualButton({
               Task Generator
             </DialogTitle>
             <DialogDescription className="text-sm text-gray-600 dark:text-gray-400 mt-2">
-              Set the target cycles per asset, including existing tasks. An optional
-              due date limits the target to that active posting period. Fixed
-              milestones keep their scheduled dates.
+              Add extra cycles per asset beyond the regular Auto schedule. New
+              tasks continue numbering after existing Auto and Manual tasks. The
+              optional due date is used as entered; it does not follow working-day rules.
             </DialogDescription>
           </DialogHeader>
 
@@ -198,7 +200,7 @@ export default function CreateTasksManualButton({
                   htmlFor="manual-due-date"
                   className="text-xs font-medium text-gray-700 dark:text-gray-300"
                 >
-                  Due date for new tasks
+                  Due date for manual tasks (optional)
                 </Label>
                 <Input
                   id="manual-due-date"
@@ -229,6 +231,14 @@ export default function CreateTasksManualButton({
                         {countsByType[type] ? (
                           <span className="font-semibold text-blue-600 dark:text-blue-400 ml-1">
                             → {(countsByType[type] || 0) * (assetCountsByType[type] || 0)} tasks
+                          </span>
+                        ) : null}
+                        {progressByType[type] ? (
+                          <span className="ml-2 text-slate-600 dark:text-slate-300">
+                            Tracked {progressByType[type].generated} cycle{progressByType[type].generated !== 1 ? "s" : ""}
+                            {progressByType[type].nextSequence !== null
+                              ? ` · next ${progressByType[type].nextSequence}`
+                              : " · complete"}
                           </span>
                         ) : null}
                       </p>

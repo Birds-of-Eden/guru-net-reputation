@@ -47,6 +47,9 @@ function fail(stage: string, err: unknown, http = 500) {
 
 const POSTING_TYPES = ["social_site", "web2_site", "other_asset"];
 
+const dueDateKey = (value: Date) =>
+  `${value.getUTCFullYear()}-${String(value.getUTCMonth() + 1).padStart(2, "0")}-${String(value.getUTCDate()).padStart(2, "0")}`;
+
 // GET: list template site assets (sub-sites) for the client's latest assignment
 export async function GET(req: NextRequest) {
   try {
@@ -283,126 +286,118 @@ export async function POST(req: NextRequest) {
     }
 
     // Build payloads with proper category mapping
-    const payloads: Array<{
-      id: string;
-      name: string;
-      status: TaskStatus;
-      priority: TaskPriority;
-      dueDate: string;
-      assignment: { connect: { id: string } };
-      client: { connect: { id: string } };
-      category: { connect: { id: string } };
-      templateSiteAsset: { connect: { id: number } };
-      idealDurationMinutes?: number | null;
-    }> = [];
-
-    for (const asset of templateAssets) {
-      const assetType = asset.type as string;
-      const isPostingType = POSTING_TYPES.includes(assetType);
+    const eligibleAssets = templateAssets.filter((asset) => {
+      const isPostingType = POSTING_TYPES.includes(asset.type as string);
       const postingFreq = Number(asset.defaultPostingFrequency ?? 0);
-      // Sites picked explicitly in the UI are always created, even with 0 frequency
+      // Sites picked explicitly in the UI are always created, even with 0 frequency.
       if (!templateSiteAssetIds && isPostingType && postingFreq <= 0) {
         console.log("[create-manual-tasks] Skipping asset with 0 frequency:", {
           assetId: asset.id,
-          assetType,
+          assetType: asset.type,
           defaultPostingFrequency: asset.defaultPostingFrequency,
         });
-        continue;
+        return false;
       }
+      return true;
+    });
 
-      // Determine category based on asset type (matches posting tasks)
-      const categoryName = resolveCategoryFromType(assetType);
-      const categoryId = categoryIdByName.get(categoryName);
-
-      if (!categoryId) {
-        console.warn(`[create-manual-tasks] Category not found for: ${categoryName}`);
-        continue;
-      }
-
-      // Find existing tasks for this asset to determine next number
-      const label = asset.name || asset.type || "Task";
-      const prefix = `Manual ${label} Task -`;
-      
-      const existingForAsset = await prisma.task.findMany({
-        where: {
-          assignmentId: assignment.id,
-          templateSiteAssetId: asset.id,
-          name: { startsWith: prefix },
-        },
-        select: { name: true },
-      });
-
-      const nums = existingForAsset
-        .map((t) => {
-          const m = t.name.match(/-\s*(\d+)\s*$/);
-          return m ? Number(m[1]) : null;
-        })
-        .filter((n): n is number => typeof n === "number" && !Number.isNaN(n));
-      
-      const next = nums.length ? Math.max(...nums) + 1 : 1;
-      const taskName = `${prefix}${next}`;
-
-      console.log("[create-manual-tasks] Creating task:", {
-        assetId: asset.id,
-        assetType: asset.type,
-        categoryName,
-        taskName,
-      });
-
-      // Resolve ideal duration dynamically (matches posting tasks)
-      // Map category names to the expected types for the duration function
-      const durationCategory = categoryName.includes("Social") ? "Social Activity" : "Blog Posting";
-      const idealDuration = resolveIdealDurationDynamic(
-        taskName,
-        durationCategory,
-        getRuntimeTaskDurationConfig()
-      );
-
-      payloads.push({
-        id: makeId(),
-        name: taskName,
-        status: "pending" as TaskStatus,
-        priority: "medium" as TaskPriority,
-        dueDate: baseDueDate.toISOString(),
-        assignment: { connect: { id: assignment.id } },
-        client: { connect: { id: clientId } },
-        category: { connect: { id: categoryId } },
-        templateSiteAsset: { connect: { id: asset.id } },
-        idealDurationMinutes: idealDuration ?? asset.defaultIdealDurationMinutes ?? undefined,
-      });
-    }
-
-    console.log("[create-manual-tasks] Payload count:", payloads.length);
-
-    if (payloads.length === 0) {
+    if (eligibleAssets.length === 0) {
       return NextResponse.json(
         { message: "No tasks to create", created: 0, tasks: [] },
         { status: 200 }
       );
     }
 
-    // Create tasks in a transaction
-    const created = await prisma.$transaction((tx) =>
-      Promise.all(
-        payloads.map((data) =>
-          tx.task.create({
-            data,
-            select: {
-              id: true,
-              name: true,
-              status: true,
-              priority: true,
-              createdAt: true,
-              dueDate: true,
-              idealDurationMinutes: true,
-              assignment: { select: { id: true } },
-              category: { select: { id: true, name: true } },
-              templateSiteAsset: { select: { id: true, name: true, type: true } },
-            },
-          })
-        )
-      )
-    );
+    const created = await prisma.$transaction(async (tx) => {
+      // Serialize manual creation per client so concurrent requests cannot
+      // assign the same date-cycle number.
+      await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock(hashtextextended(${"manual-posting:" + clientId}, 0))`;
+      const results = [];
+      for (const asset of eligibleAssets) {
+        const assetType = asset.type as string;
+        const categoryName = resolveCategoryFromType(assetType);
+        const categoryId = categoryIdByName.get(categoryName);
+        if (!categoryId) {
+          console.warn(`[create-manual-tasks] Category not found for: ${categoryName}`);
+          continue;
+        }
+
+        const label = (asset.name || asset.type || "Task")
+          .replace(/\s*-\s*\d+\s*$/, "")
+          .replace(/\s*Task\s*$/i, "")
+          .trim();
+        const existingForAsset = await tx.task.findMany({
+          where: {
+            assignmentId: assignment.id,
+            categoryId,
+            OR: [{ templateSiteAssetId: asset.id }, { task_field_03: asset.id }],
+          },
+          select: { id: true, name: true, dueDate: true },
+          orderBy: [{ dueDate: "asc" }, { id: "asc" }],
+        });
+        const numberedForAsset = existingForAsset.filter((task) => /-\s*\d+\s*$/.test(task.name));
+        const dateKeys = Array.from(new Set([
+          ...numberedForAsset.flatMap((task) => task.dueDate ? [dueDateKey(task.dueDate)] : []),
+          dueDateKey(baseDueDate),
+        ])).sort();
+        const sequenceByDate = new Map(dateKeys.map((key, index) => [key, index + 1]));
+
+        // Keep stored names in chronological order when a task is inserted
+        // between already scheduled dates. Older "Manual ..." names for this
+        // asset are normalized at the same time.
+        for (const task of numberedForAsset) {
+          if (!task.dueDate) continue;
+          const sequence = sequenceByDate.get(dueDateKey(task.dueDate));
+          const taskName = `${label} Task -${sequence}`;
+          if (task.name !== taskName) {
+            await tx.task.update({ where: { id: task.id }, data: { name: taskName } });
+          }
+        }
+
+        const sequence = sequenceByDate.get(dueDateKey(baseDueDate))!;
+        const taskName = `${label} Task -${sequence}`;
+        const durationCategory = categoryName.includes("Social") ? "Social Activity" : "Blog Posting";
+        const idealDuration = resolveIdealDurationDynamic(
+          taskName,
+          durationCategory,
+          getRuntimeTaskDurationConfig()
+        );
+        console.log("[create-manual-tasks] Creating task:", {
+          assetId: asset.id,
+          assetType: asset.type,
+          categoryName,
+          taskName,
+        });
+
+        results.push(await tx.task.create({
+          data: {
+            id: makeId(),
+            name: taskName,
+            status: "pending" as TaskStatus,
+            priority: "medium" as TaskPriority,
+            dueDate: baseDueDate,
+            assignment: { connect: { id: assignment.id } },
+            client: { connect: { id: clientId } },
+            category: { connect: { id: categoryId } },
+            templateSiteAsset: { connect: { id: asset.id } },
+            idealDurationMinutes: idealDuration ?? asset.defaultIdealDurationMinutes ?? undefined,
+          },
+          select: {
+            id: true,
+            name: true,
+            status: true,
+            priority: true,
+            createdAt: true,
+            dueDate: true,
+            idealDurationMinutes: true,
+            assignment: { select: { id: true } },
+            category: { select: { id: true, name: true } },
+            templateSiteAsset: { select: { id: true, name: true, type: true } },
+          },
+        }));
+      }
+      return results;
+    });
 
     console.log("[create-manual-tasks] Created:", created.length);
 
