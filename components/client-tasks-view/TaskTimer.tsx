@@ -172,8 +172,8 @@ export default function TaskTimer({
   };
 
   return (
-    <div className="flex items-center space-x-3">
-      <div className="flex flex-col items-center space-y-2">
+    <div className="flex w-full flex-col items-center justify-center gap-2 text-center">
+      <div className="flex w-full flex-col items-center gap-1.5">
         <div
           className={`text-sm font-mono font-bold px-2 py-1 rounded-md ${
             isOvertime
@@ -189,7 +189,7 @@ export default function TaskTimer({
 
         {isActive && (
           <>
-            <div className="w-20 h-2 bg-gray-200 dark:bg-gray-700 rounded-full overflow-hidden">
+            <div className="h-1.5 w-20 overflow-hidden rounded-full bg-muted">
               <div
                 className={`h-full transition-all duration-1000 ${
                   isOvertime
@@ -199,7 +199,7 @@ export default function TaskTimer({
                 style={{ width: `${Math.min(progress, 100)}%` }}
               />
             </div>
-            <div className="text-[13px] font-semibold text-teal-600 dark:text-gray-400 mt-1">
+            <div className="mt-0.5 text-center text-xs font-medium leading-4 text-muted-foreground">
               Elapsed: {formatTimerDisplay(elapsedSeconds)}
             </div>
           </>
@@ -218,13 +218,13 @@ export default function TaskTimer({
         )}
       </div>
 
-      <div className="flex space-x-1">
+      <div className="flex w-full items-center justify-center gap-2 border-t border-border/70 pt-2">
         {!isRunning ? (
           <Button
             variant="ghost"
             size="sm"
             onClick={() => onStartTimer(task.id)}
-            className="h-8 w-8 p-0 hover:bg-green-100 dark:hover:bg-green-900/30"
+            className="h-8 w-8 rounded-md p-0 hover:bg-green-100 dark:hover:bg-green-900/30"
             disabled={
               task.status === "completed" ||
               task.status === "cancelled" ||
@@ -244,7 +244,7 @@ export default function TaskTimer({
             variant="ghost"
             size="sm"
             onClick={handlePauseClick}
-            className="h-8 w-8 p-0 hover:bg-orange-100 dark:hover:bg-orange-900/30"
+            className="h-8 w-8 rounded-md p-0 hover:bg-orange-100 dark:hover:bg-orange-900/30"
             title="Pause timer"
           >
             <Pause className="h-4 w-4 text-orange-600 dark:text-orange-400" />
@@ -256,7 +256,7 @@ export default function TaskTimer({
             variant="ghost"
             size="sm"
             onClick={() => onRequestComplete(task)}
-            className="h-8 w-8 p-0 hover:bg-emerald-100 dark:hover:bg-emerald-900/30"
+            className="h-8 w-8 rounded-md p-0 hover:bg-emerald-100 dark:hover:bg-emerald-900/30"
             title="Complete task"
           >
             <CheckCircle className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />

@@ -678,7 +678,7 @@ export default function TaskViews({
             </div>
 
             {/* Timer */}
-            <div className="w-full self-start xl:w-[120px] xl:min-w-[120px]">
+            <div className="w-full self-center xl:w-[120px] xl:min-w-[120px]">
               <TaskTimer
                 task={task}
                 timerState={timerState}
