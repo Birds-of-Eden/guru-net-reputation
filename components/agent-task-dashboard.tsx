@@ -177,11 +177,15 @@ export default function AgentDashboard({ agentId }: AgentDashboardProps) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [viewMode, setViewMode] = useState<"list" | "card">("card");
-  const [selectedClient, setSelectedClient] = useState<{
-    id: string;
-    name: string;
-  } | null>(null);
-  const [focusTaskId, setFocusTaskId] = useState<string | null>(null);
+  // The URL is the source of truth so refresh and browser history restore the
+  // same client/task view without waiting for an effect after hydration.
+  const selectedClientId = searchParams.get("clientId");
+  const selectedClientName = searchParams.get("clientName");
+  const selectedClient =
+    selectedClientId && selectedClientName
+      ? { id: selectedClientId, name: selectedClientName }
+      : null;
+  const focusTaskId = searchParams.get("taskId");
   const [globalTimerLock, setGlobalTimerLock] = useState<GlobalTimerLock>({
     isLocked: false,
     taskId: null,
@@ -192,20 +196,6 @@ export default function AgentDashboard({ agentId }: AgentDashboardProps) {
   const EXCLUDED_CATEGORIES = ["Social Communication"];
   const PAGE_SIZE = 24;
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
-
-  // Preselect from query params
-  useEffect(() => {
-    const clientId = searchParams.get("clientId");
-    const clientName = searchParams.get("clientName");
-    const taskId = searchParams.get("taskId");
-
-    if (clientId && clientName) {
-      setSelectedClient({ id: clientId, name: clientName });
-    }
-    if (taskId) {
-      setFocusTaskId(taskId);
-    }
-  }, [searchParams]);
 
   // API Functions
   const fetchClients = useCallback(
@@ -258,7 +248,6 @@ export default function AgentDashboard({ agentId }: AgentDashboardProps) {
   // Event Handlers
   const handleViewTasks = useCallback(
     (clientId: string, clientName: string) => {
-      setSelectedClient({ id: clientId, name: clientName });
       const params = new URLSearchParams();
       params.set("clientId", clientId);
       params.set("clientName", clientName);
@@ -268,7 +257,6 @@ export default function AgentDashboard({ agentId }: AgentDashboardProps) {
   );
 
   const handleBackToClients = useCallback(() => {
-    setSelectedClient(null);
     router.push(window.location.pathname, { scroll: false });
   }, [router]);
 

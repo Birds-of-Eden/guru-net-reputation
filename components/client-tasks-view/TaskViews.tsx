@@ -3,7 +3,7 @@
 "use client";
 
 import * as React from "react";
-import { useState, useEffect, useRef, useCallback, useMemo } from "react";
+import { useState, useMemo } from "react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import DOMPurify from "dompurify";
@@ -74,71 +74,6 @@ function taskToCustomJob(task: any): CustomJob | null {
   };
 }
 
-function VirtualizedList<T>({
-  items,
-  renderItem,
-  estimatedItemHeight = 320,
-  overscan = 6,
-}: {
-  items: T[];
-  renderItem: (item: T, index: number) => React.ReactNode;
-  estimatedItemHeight?: number;
-  overscan?: number;
-}) {
-  const containerRef = useRef<HTMLDivElement | null>(null);
-  const [scrollTop, setScrollTop] = useState(0);
-  const [viewportHeight, setViewportHeight] = useState(720);
-
-  const onScroll = useCallback(() => {
-    const node = containerRef.current;
-    if (!node) return;
-    setScrollTop(node.scrollTop);
-  }, []);
-
-  useEffect(() => {
-    const node = containerRef.current;
-    if (!node) return;
-    const handleResize = () => setViewportHeight(node.clientHeight || 720);
-    handleResize();
-    node.addEventListener("scroll", onScroll);
-    window.addEventListener("resize", handleResize);
-    return () => {
-      node.removeEventListener("scroll", onScroll);
-      window.removeEventListener("resize", handleResize);
-    };
-  }, [onScroll]);
-
-  useEffect(() => {
-    const node = containerRef.current;
-    if (node) {
-      setViewportHeight(node.clientHeight || 720);
-    }
-  }, [items.length]);
-
-  // Let the page own vertical scrolling; a nested 75vh scroller created a
-  // second scrollbar inside the task panel.
-  const startIndex = 0;
-  const endIndex = items.length;
-  const offsetY = 0;
-  const totalHeight = items.length * estimatedItemHeight;
-
-  return (
-    <div
-      ref={containerRef}
-      className="virtualized-task-list overflow-visible"
-      onScroll={onScroll}
-    >
-      <div style={{ height: totalHeight, position: "relative" }}>
-        <div style={{ transform: `translateY(${offsetY}px)` }}>
-          {items
-            .slice(startIndex, endIndex)
-            .map((item, idx) => renderItem(item, startIndex + idx))}
-        </div>
-      </div>
-    </div>
-  );
-}
-
 export default function TaskViews({
   tab,
   currentTasks,
@@ -174,7 +109,6 @@ export default function TaskViews({
   setTaskToComplete,
   setIsCompletionConfirmOpen,
   focusTaskId,
-  disableVirtualization,
 }: {
   tab:
     | "today"
@@ -225,7 +159,6 @@ export default function TaskViews({
   setTaskToComplete: (t: Task | null) => void;
   setIsCompletionConfirmOpen: (b: boolean) => void;
   focusTaskId?: string | null;
-  disableVirtualization?: boolean;
 }) {
   const [selectedTaskName, setSelectedTaskName] = useState<string | null>(null);
   const [isJobDetailsModalOpen, setIsJobDetailsModalOpen] = useState(false);
@@ -330,14 +263,14 @@ export default function TaskViews({
     const card = (
       <div
         id={`task-${task.id}`}
-        className={`group relative bg-linear-to-br from-white via-violet-50/30 to-purple-50/30 dark:from-gray-800 dark:via-violet-900/10 dark:to-purple-900/10 rounded-2xl border-2 transition-all duration-300 hover:shadow-xl border-gray-200 dark:border-gray-700 hover:border-violet-300 dark:hover:border-violet-600 shadow-lg ${
+        className={`group relative rounded-xl border border-border/80 bg-card transition-shadow hover:shadow-md ${task.status === "in_progress" ? "border-l-4 border-l-blue-500" : ""} ${
           isThisTaskDisabled ? "opacity-70" : ""
         } ${isFocused ? "ring-2 ring-cyan-400 ring-offset-2" : ""}`}
       >
-        <div className="p-6 w-full">
-          <div className="flex flex-col xl:flex-row gap-6 items-start w-full">
-            <div className="min-w-0 w-full flex-1 xl:max-w-[calc(100%-35rem)]">
-              <div className="flex-1 min-w-0 space-y-4">
+        <div className="w-full p-4 sm:p-5">
+          <div className="flex w-full flex-col items-start gap-4 xl:flex-row">
+            <div className="min-w-0 w-full flex-1">
+              <div className="min-w-0 flex-1 space-y-3">
                 <div className="flex items-center gap-3">
                   <PerformanceBadge rating={task.performanceRating as any} />
                   {task.status === "qc_approved" && (
@@ -762,28 +695,21 @@ export default function TaskViews({
     );
 
     return (
-      <div className="mb-4 last:mb-0" key={task.id}>
+      <div key={task.id}>
         {card}
       </div>
     );
   };
 
-  const shouldVirtualize =
-    !disableVirtualization && uniqueCurrentTasks.length > 40;
-  const listView = shouldVirtualize ? (
-    <VirtualizedList
-      items={uniqueCurrentTasks}
-      estimatedItemHeight={340}
-      overscan={8}
-      renderItem={(item) => renderTaskCard(item)}
-    />
-  ) : (
-    <div className="space-y-4">{uniqueCurrentTasks.map(renderTaskCard)}</div>
+  // The list is already paginated by TaskList. Render natural content height so
+  // pagination follows the final card without a spacer based on guessed heights.
+  const listView = (
+    <div className="space-y-3">{uniqueCurrentTasks.map(renderTaskCard)}</div>
   );
 
   // ✅ Grid view = original logic unchanged, just moved
   const gridView = (
-    <div className="grid gap-8 grid-cols-1 sm:grid-cols-2 lg:grid-cols-3">
+    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
       {uniqueCurrentTasks.map((task) => {
         const isTimerActive =
           timerState?.taskId === task.id && timerState?.isRunning;
@@ -805,12 +731,12 @@ export default function TaskViews({
           <div
             key={task.id}
             id={`task-${task.id}`}
-            className={`group relative bg-linear-to-br from-white via-violet-50/30 to-purple-50/30 dark:from-gray-800 dark:via-violet-900/10 dark:to-purple-900/10 rounded-3xl border-2 transition-all duration-500 hover:shadow-2xl hover:-translate-y-0.5 border-gray-200 dark:border-gray-700 hover:border-violet-300 dark:hover:border-violet-600 shadow-xl ${
+            className={`group relative rounded-xl border border-border/80 bg-card transition-shadow hover:shadow-md ${task.status === "in_progress" ? "border-l-4 border-l-blue-500" : ""} ${
               isThisTaskDisabled ? "opacity-70" : ""
             } ${isFocused ? "ring-2 ring-cyan-400 ring-offset-2" : ""}`}
           >
-            <div className="p-6 h-full flex flex-col">
-              <div className="flex-1 flex flex-col space-y-6">
+            <div className="flex h-full flex-col p-4 sm:p-5">
+              <div className="flex flex-1 flex-col space-y-4">
                 <div className="flex items-start gap-4 w-full">
                   <div className="flex-1 min-w-0">
                     <div className="mb-4 flex flex-wrap items-center justify-between gap-3">

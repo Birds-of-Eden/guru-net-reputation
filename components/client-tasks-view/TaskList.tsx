@@ -21,6 +21,11 @@ import {
   Calendar,
   CheckCircle,
   Clock,
+  ArrowLeft,
+  ArrowRight,
+  ChevronsLeft,
+  ChevronsRight,
+  X,
 } from "lucide-react";
 import {
   Select,
@@ -49,8 +54,19 @@ type Task = BaseTask & {
   actualDurationMinutes?: number | null;
 };
 
+const PAGE_SIZE_OPTIONS = [10, 20, 30, 50] as const;
+
+function getPageWindow(current: number, total: number): Array<number | "ellipsis"> {
+  if (total <= 7) return Array.from({ length: total }, (_, i) => i + 1);
+  if (current <= 4) return [1, 2, 3, 4, 5, "ellipsis", total];
+  if (current >= total - 3)
+    return [1, "ellipsis", total - 4, total - 3, total - 2, total - 1, total];
+  return [1, "ellipsis", current - 1, current, current + 1, "ellipsis", total];
+}
+
 export default function TaskList({
   clientName,
+  agentId,
   tasks,
   filteredTasks,
   pinnedTask,
@@ -80,6 +96,7 @@ export default function TaskList({
   completedTasks,
 }: {
   clientName: string;
+  agentId: string;
   tasks: Task[];
   filteredTasks: Task[];
   pinnedTask?: Task | null;
@@ -165,7 +182,28 @@ export default function TaskList({
   );
 
   // Pagination state
-  const PAGE_SIZE = 50;
+  const [pageSize, setPageSize] = useState(10);
+  const [pageSizePreferenceLoaded, setPageSizePreferenceLoaded] = useState(false);
+  const taskListHeaderRef = useRef<HTMLDivElement | null>(null);
+  const pageSizeStorageKey = `agent-task-page-size:${agentId}`;
+
+  useEffect(() => {
+    try {
+      const stored = Number(localStorage.getItem(pageSizeStorageKey));
+      if (PAGE_SIZE_OPTIONS.includes(stored as (typeof PAGE_SIZE_OPTIONS)[number])) {
+        setPageSize(stored);
+      }
+    } catch {}
+    setPageSizePreferenceLoaded(true);
+  }, [pageSizeStorageKey]);
+
+  useEffect(() => {
+    if (!pageSizePreferenceLoaded) return;
+    try {
+      localStorage.setItem(pageSizeStorageKey, String(pageSize));
+    } catch {}
+  }, [pageSize, pageSizePreferenceLoaded, pageSizeStorageKey]);
+
   const [pageByTab, setPageByTab] = useState<Record<string, number>>({
     today: 1,
     tomorrow: 1,
@@ -179,7 +217,7 @@ export default function TaskList({
     setPageByTab((pages) =>
       Object.fromEntries(Object.keys(pages).map((tab) => [tab, 1]))
     );
-  }, [statusFilter, searchTerm, priorityFilter]);
+  }, [statusFilter, searchTerm, priorityFilter, pageSize]);
 
   // Always keep in_progress tasks at top
   const isInProgressTask = (task: Task) =>
@@ -479,15 +517,25 @@ export default function TaskList({
   }, [rawTabTasks, pinnedTask, timerState, pausedTimer, tasks, statusFilter]);
 
   // Step 3: Paginate after sorting
-  const totalPages = Math.ceil(sortedTasks.length / PAGE_SIZE);
+  const totalPages = Math.ceil(sortedTasks.length / pageSize);
   const currentPage = Math.min(
     pageByTab[activeTab] ?? 1,
     Math.max(totalPages, 1),
   );
+  useEffect(() => {
+    setPageByTab((pages) => {
+      const storedPage = pages[activeTab] ?? 1;
+      const clampedPage = Math.min(storedPage, Math.max(totalPages, 1));
+      return storedPage === clampedPage
+        ? pages
+        : { ...pages, [activeTab]: clampedPage };
+    });
+  }, [activeTab, totalPages]);
+
   const paginatedTasks = useMemo(() => {
-    const start = (currentPage - 1) * PAGE_SIZE;
-    return sortedTasks.slice(start, start + PAGE_SIZE);
-  }, [sortedTasks, currentPage]);
+    const start = (currentPage - 1) * pageSize;
+    return sortedTasks.slice(start, start + pageSize);
+  }, [sortedTasks, currentPage, pageSize]);
 
   // Apply show more/less logic
   useEffect(() => {
@@ -502,21 +550,101 @@ export default function TaskList({
     }
   }, [focusTaskId, activeTab, sortedTasks.length]);
 
+  const goToPage = (page: number) => {
+    const nextPage = Math.max(1, Math.min(totalPages || 1, page));
+    setPageByTab((prev) => ({ ...prev, [activeTab]: nextPage }));
+    requestAnimationFrame(() =>
+      taskListHeaderRef.current?.scrollIntoView({
+        behavior: "smooth",
+        block: "start",
+      }),
+    );
+  };
+
+  const renderPagination = () => {
+    if (sortedTasks.length === 0) return null;
+    const firstItem = (currentPage - 1) * pageSize + 1;
+    const lastItem = Math.min(currentPage * pageSize, sortedTasks.length);
+    const pageCount = Math.max(totalPages, 1);
+    const pages = getPageWindow(currentPage, pageCount);
+    const buttonClass = "h-8 min-w-8 px-2 rounded-md";
+
+    return (
+      <div className="flex flex-col gap-3 rounded-xl border border-border/70 bg-card/80 px-3 py-3 shadow-sm sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-muted-foreground">
+          <span>
+            Showing <strong className="font-medium text-foreground">{firstItem}–{lastItem}</strong> of{" "}
+            <strong className="font-medium text-foreground">{sortedTasks.length}</strong> tasks
+          </span>
+          <span className="whitespace-nowrap">Page {currentPage} of {pageCount}</span>
+          <div className="flex items-center gap-2">
+            <span className="whitespace-nowrap">Rows per page</span>
+            <Select
+              value={String(pageSize)}
+              onValueChange={(value) => {
+                setPageSize(Number(value));
+                setPageByTab((prev) => ({ ...prev, [activeTab]: 1 }));
+              }}
+            >
+              <SelectTrigger aria-label="Rows per page" className="h-8 w-[72px] rounded-md">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {PAGE_SIZE_OPTIONS.map((size) => (
+                  <SelectItem key={size} value={String(size)}>{size}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+        </div>
+        <nav aria-label="Task pagination" className="flex flex-wrap items-center justify-start gap-1 sm:justify-end">
+          <Button aria-label="First page" title="First page" size="sm" variant="outline" className={buttonClass} disabled={currentPage === 1} onClick={() => goToPage(1)}>
+            <ChevronsLeft className="h-4 w-4" />
+          </Button>
+          <Button aria-label="Previous page" title="Previous page" size="sm" variant="outline" className={buttonClass} disabled={currentPage === 1} onClick={() => goToPage(currentPage - 1)}>
+            <ArrowLeft className="h-4 w-4" />
+          </Button>
+          {pages.map((page, index) => page === "ellipsis" ? (
+            <span key={`ellipsis-${index}`} aria-hidden="true" className="px-1 text-muted-foreground">…</span>
+          ) : (
+            <Button
+              key={page}
+              size="sm"
+              variant={page === currentPage ? "default" : "outline"}
+              className={buttonClass}
+              aria-label={`Page ${page}`}
+              aria-current={page === currentPage ? "page" : undefined}
+              onClick={() => goToPage(page)}
+            >
+              {page}
+            </Button>
+          ))}
+          <Button aria-label="Next page" title="Next page" size="sm" variant="outline" className={buttonClass} disabled={currentPage >= pageCount} onClick={() => goToPage(currentPage + 1)}>
+            <ArrowRight className="h-4 w-4" />
+          </Button>
+          <Button aria-label="Last page" title="Last page" size="sm" variant="outline" className={buttonClass} disabled={currentPage >= pageCount} onClick={() => goToPage(pageCount)}>
+            <ChevronsRight className="h-4 w-4" />
+          </Button>
+        </nav>
+      </div>
+    );
+  };
+
   return (
-    <div className="w-full overflow-x-hidden">
-      <Card className="border-0 shadow-2xl bg-white dark:bg-gray-900 overflow-hidden">
-        <div className="bg-linear-to-br from-violet-50 via-purple-50 to-pink-50 dark:from-violet-900/20 dark:via-purple-900/20 dark:to-pink-900/20 border-b border-violet-100 dark:border-violet-800/50">
-          <CardHeader className="pb-8">
+    <div className="w-full overflow-x-hidden text-foreground">
+      <Card className="overflow-hidden rounded-xl border border-border/70 bg-card shadow-sm">
+        <div className="border-b border-border/70 bg-card">
+          <CardHeader className="pb-5">
             <div className="grid grid-cols-1 md:grid-cols-5 gap-6 items-center w-full">
               <div className="col-span-2 flex items-center space-x-4 min-w-0">
-                <div className="p-4 bg-linear-to-br from-violet-600 via-purple-600 to-pink-600 rounded-2xl shadow-xl">
-                  <Calendar className="h-8 w-8 text-white" />
+                <div className="rounded-lg bg-primary/10 p-2.5 text-primary">
+                  <Calendar className="h-5 w-5" />
                 </div>
                 <div>
-                  <CardTitle className="text-3xl font-bold bg-linear-to-r from-violet-900 via-purple-900 to-pink-900 dark:from-violet-100 dark:via-purple-100 dark:to-pink-100 bg-clip-text text-transparent">
+                  <CardTitle className="text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">
                     Task Management
                   </CardTitle>
-                  <CardDescription className="text-gray-700 dark:text-gray-300 text-lg mt-1 font-medium">
+                  <CardDescription className="mt-1 text-sm font-medium text-muted-foreground">
                     Managing tasks for{" "}
                     <span className="font-bold text-violet-700 dark:text-violet-400">
                       {clientName}
@@ -526,15 +654,16 @@ export default function TaskList({
               </div>
 
               <div className="col-span-3 flex justify-end">
-                <div className="flex items-center bg-linear-to-r from-violet-50 to-purple-50 dark:from-violet-900/30 dark:to-purple-900/30 border-2 border-violet-200 dark:border-violet-700 rounded-2xl p-2 shadow-lg">
+                <div className="flex items-center rounded-lg border border-border bg-muted/40 p-1 shadow-none">
                   <Button
                     variant={viewMode === "list" ? "default" : "ghost"}
                     size="sm"
                     onClick={() => setViewMode("list")}
-                    className={`rounded-xl h-12 w-12 transition-all duration-300 ${
+                    aria-label="List view"
+                    className={`h-9 w-9 rounded-md transition-colors ${
                       viewMode === "list"
-                        ? "bg-linear-to-r from-violet-600 via-purple-600 to-pink-600 text-white shadow-lg"
-                        : "text-violet-600 hover:bg-violet-100 dark:hover:bg-violet-800/50 dark:text-violet-400"
+                        ? "bg-background text-foreground shadow-sm"
+                        : "text-muted-foreground hover:bg-background/70"
                     }`}
                   >
                     <List className="h-5 w-5" />
@@ -543,10 +672,11 @@ export default function TaskList({
                     variant={viewMode === "grid" ? "default" : "ghost"}
                     size="sm"
                     onClick={() => setViewMode("grid")}
-                    className={`rounded-xl h-12 w-12 transition-all duration-300 ${
+                    aria-label="Grid view"
+                    className={`h-9 w-9 rounded-md transition-colors ${
                       viewMode === "grid"
-                        ? "bg-linear-to-r from-violet-600 via-purple-600 to-pink-600 text-white shadow-lg"
-                        : "text-violet-600 hover:bg-violet-100 dark:hover:bg-violet-800/50 dark:text-violet-400"
+                        ? "bg-background text-foreground shadow-sm"
+                        : "text-muted-foreground hover:bg-background/70"
                     }`}
                   >
                     <Grid3X3 className="h-5 w-5" />
@@ -558,23 +688,23 @@ export default function TaskList({
         </div>
 
         {/* সার্চ এবং ফিল্টার */}
-        <div className="flex flex-col xl:flex-row mt-5 gap-6 mb-8 items-start px-3 sm:px-8">
+        <div className="sticky top-16 z-20 flex flex-col gap-3 border-b border-border/70 bg-card/95 px-4 py-4 backdrop-blur sm:flex-row sm:items-center sm:px-6">
           <div className="relative flex-1 w-full">
-            <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-violet-400 h-5 w-5" />
+            <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
             <Input
               placeholder="Search tasks by name, category, asset, or completion link..."
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
-              className="pl-12 h-14 border-2 border-violet-200 dark:border-violet-700 bg-linear-to-r from-violet-50 to-purple-50 dark:from-violet-900/20 dark:to-purple-900/20 text-gray-900 dark:text-gray-50 rounded-2xl focus:ring-4 focus:ring-violet-500/20 focus:border-violet-500 text-base shadow-lg transition-all duration-300 placeholder:text-violet-400"
+              className="h-10 rounded-lg border-border bg-background pl-9 text-sm shadow-none placeholder:text-muted-foreground"
             />
           </div>
 
-          <div className="flex flex-col lg:flex-row gap-4 w-full xl:w-auto">
+          <div className="flex flex-wrap items-center gap-2">
             <Select value={statusFilter} onValueChange={setStatusFilter}>
-              <SelectTrigger className="w-full lg:w-[200px] h-14 border-2 border-blue-200 dark:border-blue-700 bg-linear-to-r from-blue-50 to-cyan-50 dark:from-blue-900/20 dark:to-cyan-900/20 rounded-2xl text-base shadow-lg font-medium">
+              <SelectTrigger className="h-10 w-[150px] rounded-lg border-border bg-background text-sm shadow-none">
                 <SelectValue placeholder="All Status" />
               </SelectTrigger>
-              <SelectContent className="rounded-2xl border-2 border-blue-200 dark:border-blue-700 shadow-2xl">
+              <SelectContent>
                 <SelectItem value="all">All Status</SelectItem>
                 <SelectItem value="pending">Pending</SelectItem>
                 <SelectItem value="in_progress">In Progress</SelectItem>
@@ -586,10 +716,10 @@ export default function TaskList({
             </Select>
 
             <Select value={priorityFilter} onValueChange={setPriorityFilter}>
-              <SelectTrigger className="w-full lg:w-[200px] h-14 border-2 border-emerald-200 dark:border-emerald-700 bg-linear-to-r from-emerald-50 to-teal-50 dark:from-emerald-900/20 dark:to-teal-900/20 rounded-2xl text-base shadow-lg font-medium">
+              <SelectTrigger className="h-10 w-[150px] rounded-lg border-border bg-background text-sm shadow-none">
                 <SelectValue placeholder="All Priorities" />
               </SelectTrigger>
-              <SelectContent className="rounded-2xl border-2 border-emerald-200 dark:border-emerald-700 shadow-2xl">
+              <SelectContent>
                 <SelectItem value="all">All Priorities</SelectItem>
                 <SelectItem value="urgent">Urgent</SelectItem>
                 <SelectItem value="high">High</SelectItem>
@@ -597,20 +727,34 @@ export default function TaskList({
                 <SelectItem value="low">Low</SelectItem>
               </SelectContent>
             </Select>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="h-10 rounded-lg px-3 text-muted-foreground"
+              disabled={!searchTerm && statusFilter === "all" && priorityFilter === "all"}
+              onClick={() => {
+                setSearchTerm("");
+                setStatusFilter("all");
+                setPriorityFilter("all");
+              }}
+            >
+              <X className="mr-1.5 h-4 w-4" />Clear filters
+            </Button>
           </div>
         </div>
 
-        <CardContent className="p-8 max-w-full overflow-x-hidden">
+        <CardContent className="max-w-full overflow-x-hidden p-4 sm:p-6">
           {/* তারিখ ভিত্তিক ট্যাব */}
           <Tabs
             value={activeTab}
             onValueChange={handleTabChange}
             className="w-full mb-8"
           >
-            <TabsList className="grid h-auto w-full grid-cols-2 sm:grid-cols-3 xl:h-14 xl:grid-cols-6 bg-linear-to-r from-violet-50 to-purple-50 dark:from-violet-900/20 dark:to-purple-900/20 border-2 border-violet-200 dark:border-violet-700 rounded-2xl p-1">
+            <TabsList className="grid h-auto w-full grid-cols-2 gap-1 rounded-lg border border-border bg-muted/40 p-1 sm:grid-cols-3 xl:grid-cols-6">
               <TabsTrigger
                 value="today"
-                className="flex items-center gap-2 rounded-xl text-base font-semibold data-[state=active]:bg-linear-to-r data-[state=active]:from-violet-600 data-[state=active]:via-purple-600 data-[state=active]:to-pink-600 data-[state=active]:text-white transition-all duration-300"
+                className="flex items-center gap-2 rounded-md px-2 text-sm font-medium text-muted-foreground data-[state=active]:bg-background data-[state=active]:text-foreground data-[state=active]:shadow-sm"
               >
                 <Clock className="h-4 w-4" />
                 Today
@@ -626,7 +770,7 @@ export default function TaskList({
 
               <TabsTrigger
                 value="tomorrow"
-                className="flex items-center gap-2 rounded-xl text-base font-semibold data-[state=active]:bg-linear-to-r data-[state=active]:from-violet-600 data-[state=active]:via-purple-600 data-[state=active]:to-pink-600 data-[state=active]:text-white transition-all duration-300"
+                className="flex items-center gap-2 rounded-md px-2 text-sm font-medium text-muted-foreground data-[state=active]:bg-background data-[state=active]:text-foreground data-[state=active]:shadow-sm"
               >
                 <Calendar className="h-4 w-4" />
                 Tomorrow
@@ -642,7 +786,7 @@ export default function TaskList({
 
               <TabsTrigger
                 value="upcoming"
-                className="flex items-center gap-2 rounded-xl text-base font-semibold data-[state=active]:bg-linear-to-r data-[state=active]:from-violet-600 data-[state=active]:via-purple-600 data-[state=active]:to-pink-600 data-[state=active]:text-white transition-all duration-300"
+                className="flex items-center gap-2 rounded-md px-2 text-sm font-medium text-muted-foreground data-[state=active]:bg-background data-[state=active]:text-foreground data-[state=active]:shadow-sm"
               >
                 <Calendar className="h-4 w-4" />
                 Upcoming
@@ -658,7 +802,7 @@ export default function TaskList({
 
               <TabsTrigger
                 value="overdue"
-                className="flex items-center gap-2 rounded-xl text-base font-semibold data-[state=active]:bg-linear-to-r data-[state=active]:from-red-600 data-[state=active]:via-red-600 data-[state=active]:to-red-600 data-[state=active]:text-white transition-all duration-300"
+                className="flex items-center gap-2 rounded-md px-2 text-sm font-medium text-muted-foreground data-[state=active]:bg-background data-[state=active]:text-foreground data-[state=active]:shadow-sm"
               >
                 <CheckCircle className="h-4 w-4" />
                 Overdue
@@ -674,7 +818,7 @@ export default function TaskList({
 
               <TabsTrigger
                 value="reassigned"
-                className="flex items-center gap-2 rounded-xl text-base font-semibold data-[state=active]:bg-linear-to-r data-[state=active]:from-violet-600 data-[state=active]:via-purple-600 data-[state=active]:to-pink-600 data-[state=active]:text-white transition-all duration-300"
+                className="flex items-center gap-2 rounded-md px-2 text-sm font-medium text-muted-foreground data-[state=active]:bg-background data-[state=active]:text-foreground data-[state=active]:shadow-sm"
               >
                 <CheckCircle className="h-4 w-4" />
                 Reassigned
@@ -690,7 +834,7 @@ export default function TaskList({
 
               <TabsTrigger
                 value="completed"
-                className="flex items-center gap-2 rounded-xl text-base font-semibold data-[state=active]:bg-linear-to-r data-[state=active]:from-violet-600 data-[state=active]:via-purple-600 data-[state=active]:to-pink-600 data-[state=active]:text-white transition-all duration-300"
+                className="flex items-center gap-2 rounded-md px-2 text-sm font-medium text-muted-foreground data-[state=active]:bg-background data-[state=active]:text-foreground data-[state=active]:shadow-sm"
               >
                 <CheckCircle className="h-4 w-4" />
                 Completed
@@ -717,9 +861,9 @@ export default function TaskList({
                 "qc_approved",
               ] as const
             ).map((tab) => (
-              <TabsContent key={tab} value={tab} className="mt-6">
-                <div className="mb-6">
-                  <h3 className="text-2xl font-bold text-gray-900 dark:text-gray-100 mb-2">
+              <TabsContent key={tab} value={tab} className="mt-4">
+                <div ref={activeTab === tab ? taskListHeaderRef : undefined} className="mb-4 scroll-mt-28">
+                  <h3 className="mb-1 text-lg font-semibold tracking-tight text-foreground sm:text-xl">
                     {tab === "today" &&
                       `Today's Tasks - ${formatDate(new Date())}`}
                     {tab === "tomorrow" &&
@@ -731,7 +875,7 @@ export default function TaskList({
                     {tab === "completed" && "Completed Tasks"}
                     {tab === "qc_approved" && "QC Approved Tasks"}
                   </h3>
-                  <p className="text-gray-600 dark:text-gray-400">
+                  <p className="text-sm text-muted-foreground">
                     {tab === "today" && "Tasks due for today"}
                     {tab === "tomorrow" && "Tasks scheduled for tomorrow"}
                     {tab === "upcoming" && "Tasks scheduled for future dates"}
@@ -743,6 +887,8 @@ export default function TaskList({
                       "Tasks that have been QC approved"}
                   </p>
                 </div>
+
+                <div className="mb-3">{renderPagination()}</div>
 
                 <TaskViews
                   tab={tab}
@@ -777,90 +923,15 @@ export default function TaskList({
                   // modal control
                   setTaskToComplete={setTaskToComplete}
                   setIsCompletionConfirmOpen={setIsCompletionConfirmOpen}
-                  disableVirtualization={Boolean(focusTaskId)}
                   focusTaskId={focusTaskId ?? undefined}
                 />
 
-                {/* Pagination UI */}
-                {totalPages > 1 && (
-                  <div className="flex justify-center gap-2 mt-8">
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      disabled={currentPage === 1}
-                      onClick={() =>
-                        setPageByTab((prev) => ({
-                          ...prev,
-                          [activeTab]: currentPage - 1,
-                        }))
-                      }
-                    >
-                      Previous
-                    </Button>
-                    {Array.from({ length: totalPages }).map((_, i) => {
-                      const p = i + 1;
-                      return (
-                        <Button
-                          key={p}
-                          size="sm"
-                          variant={p === currentPage ? "default" : "outline"}
-                          onClick={() =>
-                            setPageByTab((prev) => ({
-                              ...prev,
-                              [activeTab]: p,
-                            }))
-                          }
-                        >
-                          {p}
-                        </Button>
-                      );
-                    })}
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      disabled={currentPage === totalPages}
-                      onClick={() =>
-                        setPageByTab((prev) => ({
-                          ...prev,
-                          [activeTab]: currentPage + 1,
-                        }))
-                      }
-                    >
-                      Next
-                    </Button>
-                  </div>
-                )}
+                <div className="mt-3">{renderPagination()}</div>
               </TabsContent>
             ))}
           </Tabs>
 
           {/* টাস্ক কাউন্টার */}
-          {/* Task counter */}
-          {sortedTasks.length > 0 && (
-            <div className="max-w-full flex flex-col lg:flex-row items-start lg:items-center justify-between pt-8 mt-8 border-t-2 border-gradient-to-r from-violet-200 to-purple-200 dark:from-violet-800 dark:to-purple-800 gap-6">
-              <div className="flex items-center gap-6">
-                <div className="flex items-center gap-2 bg-linear-to-r from-violet-50 to-purple-50 dark:from-violet-900/30 dark:to-purple-900/30 px-4 py-3 rounded-2xl border-2 border-violet-200 dark:border-violet-700 shadow-lg">
-                  <p className="text-lg font-bold text-gray-700 dark:text-gray-300">
-                    Showing{" "}
-                    <span className="text-violet-700 dark:text-violet-400 text-xl">
-                      {sortedTasks.length === 0
-                        ? 0
-                        : (currentPage - 1) * PAGE_SIZE + 1}
-                    </span>{" "}
-                    –{" "}
-                    <span className="text-violet-700 dark:text-violet-400 text-xl">
-                      {Math.min(currentPage * PAGE_SIZE, sortedTasks.length)}
-                    </span>{" "}
-                    of{" "}
-                    <span className="text-gray-900 dark:text-gray-50 text-xl">
-                      {sortedTasks.length}
-                    </span>{" "}
-                    tasks
-                  </p>
-                </div>
-              </div>
-            </div>
-          )}
         </CardContent>
       </Card>
 
