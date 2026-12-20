@@ -40,6 +40,15 @@ const client = {
 
 const db = {
   client,
+  async $queryRaw(parts: TemplateStringsArray, ...args: Prisma.Sql["values"]) {
+    const { text, values } = Prisma.sql(parts, ...args);
+    assert.match(text, /lower\(btrim\(regexp_replace/);
+    const pattern = new RegExp(String(values[0]), "gu");
+    const key = (s: string) => s.replace(pattern, " ").trim().toLowerCase();
+    const desired = String(values[1]);
+    const excluded = text.includes("id <>") ? values[2] : undefined;
+    return [...rows.values()].filter(row => row.id !== excluded && key(row.name) === desired);
+  },
   task: { groupBy: async () => [], findMany: async () => [] },
   assignment: { findMany: async () => [] },
   clientTeamMember: { deleteMany: async () => ({ count: 0 }) },
@@ -72,16 +81,17 @@ const db = {
           // Only serialize at the actual advisory lock statement. The write
           // yields above so a missing or incorrectly keyed lock exposes races.
           const advisory = text.includes("pg_advisory_xact_lock");
-          assert.match(text, /lower\(btrim\(regexp_replace/);
-          const pattern = new RegExp(String(values[advisory ? 1 : 0]), "gu");
-          const key = (s: string) => s.replace(pattern, " ").trim().toLowerCase();
-          const desired = key(String(values[advisory ? 0 : 1]));
           if (advisory) {
+            const desired = String(values[0]);
             await lock("name:" + desired);
             return [{ result: 1 }];
           }
+          assert.match(text, /lower\(btrim\(regexp_replace/);
+          const pattern = new RegExp(String(values[0]), "gu");
+          const key = (s: string) => s.replace(pattern, " ").trim().toLowerCase();
+          const desired = String(values[1]);
           assert.match(text, /FROM "Client"/);
-          const excluded = text.includes("id <>") ? values[3] : undefined;
+          const excluded = text.includes("id <>") ? values[2] : undefined;
           return [...rows.values()].filter(row => row.id !== excluded && key(row.name) === desired);
         },
       });
@@ -99,6 +109,7 @@ const details = loadRoute("../app/api/clients/[id]/route") as typeof import("../
 const legacy = loadRoute("../lib/api/clients/id/put") as typeof import("../lib/api/clients/id/put");
 const entry = loadRoute("../app/api/dataentryclient/route") as typeof import("../app/api/dataentryclient/route");
 const tasks = loadRoute("../app/api/tasks/clients/route") as typeof import("../app/api/tasks/clients/route");
+const nameCheck = loadRoute("../app/api/clients/name-check/route") as typeof import("../app/api/clients/name-check/route");
 
 function request(method: string, data: object, id = "") {
   return new NextRequest("http://localhost/api/clients?id=" + id, { method, body: JSON.stringify(data) });
@@ -142,6 +153,20 @@ test("all create paths reject duplicates across case, spaces, tabs and Unicode w
   assert.equal([...rows.values()][0].company, "Original");
   assert.equal((await create("JohnSmith", tasks.POST)).status, 201);
   assert.deepEqual([...rows.values()][1].socialMedia, []);
+});
+
+test("name-check endpoint handles normalized names and excludes the edited client", async () => {
+  const created = await create("Jane Doe");
+  const { id } = await created.json();
+  const check = (name: string, excludeId?: string) => {
+    const params = new URLSearchParams({ name });
+    if (excludeId) params.set("excludeId", excludeId);
+    return nameCheck.GET(new NextRequest(`http://localhost/api/clients/name-check?${params}`));
+  };
+
+  assert.deepEqual(await (await check("  jANE   dOE ")).json(), { exists: true });
+  assert.deepEqual(await (await check("Jane Doe", id)).json(), { exists: false });
+  assert.deepEqual(await (await check("New Client")).json(), { exists: false });
 });
 
 test("both PUT endpoints and shared handler exclude self, reject collisions and preserve data", async () => {

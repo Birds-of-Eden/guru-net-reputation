@@ -3,7 +3,7 @@
 "use client";
 
 import type React from "react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   User,
   Building2,
@@ -37,6 +37,7 @@ import "react-datepicker/dist/react-datepicker.css";
 import { useUserSession } from "@/lib/hooks/use-user-session";
 import { KeywordInput } from "./KeywordInput";
 import { AvatarInput } from "@/components/shared/avatar-input";
+import { DUPLICATE_CLIENT_NAME } from "@/lib/client-name";
 
 type AMUser = {
   id: string;
@@ -49,6 +50,19 @@ export function GeneralInfo({
 }: StepProps) {
   // A rejected submission has already completed the intermediate steps.
   const [correctingName] = useState(!!nameError);
+  const [nameCheck, setNameCheck] = useState<{
+    key: string;
+    status: "idle" | "checking" | "available" | "duplicate" | "error";
+  }>({ key: "", status: "idle" });
+  const nameRequestId = useRef(0);
+  const normalizedName = (value: string) =>
+    value.replace(/[\s\u0085\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff]+/gu, " ").trim().toLowerCase();
+  const nameKey = normalizedName(formData.name || "");
+  const checkingName = !!nameKey && (nameCheck.key !== nameKey || nameCheck.status === "checking");
+  const duplicateName = nameCheck.key === nameKey && nameCheck.status === "duplicate";
+  const nameCheckFailed = nameCheck.key === nameKey && nameCheck.status === "error";
+  const visibleNameError = nameError || (duplicateName ? DUPLICATE_CLIENT_NAME : "") ||
+    (nameCheckFailed ? "Could not verify this client name. Please try again." : "");
 
   // ----- AM fetching state -----
   const [ams, setAms] = useState<AMUser[]>([]);
@@ -105,11 +119,54 @@ export function GeneralInfo({
     }
   }, [isAM, currentUserId]);
 
+  useEffect(() => {
+    const currentName = formData.name || "";
+    const key = normalizedName(currentName);
+    const requestId = ++nameRequestId.current;
+    if (!key) {
+      setNameCheck({ key: "", status: "idle" });
+      return;
+    }
+
+    setNameCheck({ key, status: "checking" });
+    const controller = new AbortController();
+    const timeout = setTimeout(async () => {
+      try {
+        const params = new URLSearchParams({ name: currentName.trim() });
+        if (formData.clientId) params.set("excludeId", formData.clientId);
+        const response = await fetch(`/api/clients/name-check?${params}`, {
+          cache: "no-store",
+          signal: controller.signal,
+        });
+        if (!response.ok) throw new Error("Name validation failed");
+        const result = (await response.json()) as { exists?: boolean };
+        if (requestId !== nameRequestId.current) return;
+        if (typeof result.exists !== "boolean") throw new Error("Invalid name validation response");
+        setNameCheck({ key, status: result.exists ? "duplicate" : "available" });
+      } catch {
+        if (!controller.signal.aborted && requestId === nameRequestId.current) {
+          setNameCheck({ key, status: "error" });
+        }
+      }
+    }, 400);
+
+    return () => {
+      clearTimeout(timeout);
+      controller.abort();
+    };
+  }, [formData.name, formData.clientId]);
+
   const amLabel = (u: AMUser) => {
     const n = u.name?.trim();
     const e = u.email?.trim();
     if (n && e) return `${n} (${e})`;
     return n || e || u.id;
+  };
+
+  const handleContinue = () => {
+    if (nameError || checkingName || duplicateName || nameCheckFailed || nameCheck.key !== nameKey || nameCheck.status !== "available") return;
+    if (correctingName && onReturnToReview) onReturnToReview();
+    else onNext();
   };
 
   return (
@@ -147,18 +204,20 @@ export function GeneralInfo({
             </Label>
             <Input
               id="name"
-              autoFocus={!!nameError}
-              aria-invalid={!!nameError}
-              aria-describedby={nameError ? "client-name-error" : undefined}
+              autoFocus={!!visibleNameError}
+              aria-invalid={!!visibleNameError}
+              aria-describedby={visibleNameError ? "client-name-error" : undefined}
               value={formData.name || ""}
-              onChange={(e) => updateFormData({ name: e.target.value })}
+              onChange={(e) => {
+                updateFormData({ name: e.target.value });
+              }}
               placeholder="Enter your full name"
-              className="mt-2 h-12 border-2 border-gray-200 focus:border-violet-500 focus:ring-4 focus:ring-violet-100 transition-all duration-200 rounded-xl dark:border-border"
+              className={`mt-2 h-12 border-2 ${visibleNameError ? "border-destructive focus:border-destructive focus:ring-destructive/20 dark:border-destructive" : "border-gray-200 focus:border-violet-500 focus:ring-violet-100 dark:border-border"} focus:ring-4 transition-all duration-200 rounded-xl`}
               required
             />
-            {nameError && (
+            {visibleNameError && (
               <p id="client-name-error" role="alert" className="mt-2 text-sm text-destructive">
-                {nameError}
+                {visibleNameError}
               </p>
             )}
           </div>
@@ -545,16 +604,20 @@ export function GeneralInfo({
             <TooltipTrigger asChild>
               <div tabIndex={0}>
                 <Button
-                  onClick={correctingName && onReturnToReview ? onReturnToReview : onNext}
+                  onClick={handleContinue}
                   disabled={
-                    !formData.name?.trim() ||
+                    !!nameError ||
+                    checkingName ||
+                    !nameKey ||
+                    nameCheck.key !== nameKey ||
+                    nameCheck.status !== "available" ||
                     !formData.gender ||
                     !formData.status ||
                     !formData.amId
                   }
                   className="px-8 py-6 text-lg font-semibold bg-linear-to-r from-violet-600 via-purple-600 to-fuchsia-600 hover:from-violet-700 hover:via-purple-700 hover:to-fuchsia-700 text-white rounded-xl shadow-xl hover:shadow-2xl transform hover:scale-105 transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed disabled:transform-none"
                 >
-                  {correctingName && onReturnToReview ? "Return to Review" : "Continue to Next Step"}
+                  {checkingName ? "Checking name…" : correctingName && onReturnToReview ? "Return to Review" : "Continue to Next Step"}
                   <svg
                     className="w-5 h-5 ml-2 inline-block"
                     fill="none"

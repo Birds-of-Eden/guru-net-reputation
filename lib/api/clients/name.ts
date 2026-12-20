@@ -21,8 +21,8 @@ export class ClientNameError extends Error {
 // Include Unicode spaces that PostgreSQL's locale-dependent \s can miss, e.g. NBSP.
 const whitespace = "[\t-\r \u0085\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff]+";
 
-function nameKey(value: Prisma.Sql) {
-  return Prisma.sql`lower(btrim(regexp_replace(${value}, ${whitespace}, ' ', 'g')))`;
+function normalizedName(value: string) {
+  return value.replace(new RegExp(whitespace, "gu"), " ").trim().toLowerCase();
 }
 
 async function claimName(tx: Tx, name: unknown, id?: string) {
@@ -38,18 +38,39 @@ async function claimName(tx: Tx, name: unknown, id?: string) {
     if (current?.name === name) return;
   }
 
-  const key = nameKey(Prisma.sql`${name}::text`);
+  const key = normalizedName(name);
   // Use separate statements at READ COMMITTED. A waiter must see the
   // previous owner's commit in the snapshot used for the duplicate check.
   await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock(
     hashtextextended('client-name:' || ${key}, 0)
   )`;
-  const conflicts = await tx.$queryRaw<{ id: string }[]>`
-    SELECT id FROM "Client"
-    WHERE ${nameKey(Prisma.sql`"name"`)} = ${key}
-      ${id === undefined ? Prisma.empty : Prisma.sql`AND id <> ${id}`}
-    LIMIT 1`;
+  const conflicts = id === undefined
+    ? await tx.$queryRaw<{ id: string }[]>`
+        SELECT id FROM "Client"
+        WHERE lower(btrim(regexp_replace("name", ${whitespace}, ' ', 'g'))) = ${key}
+        LIMIT 1`
+    : await tx.$queryRaw<{ id: string }[]>`
+        SELECT id FROM "Client"
+        WHERE lower(btrim(regexp_replace("name", ${whitespace}, ' ', 'g'))) = ${key}
+          AND id <> ${id}
+        LIMIT 1`;
   if (conflicts.length) throw new ClientNameError(409);
+}
+
+export async function clientNameExists(name: unknown, excludeId?: string) {
+  if (typeof name !== "string" || !name.replace(/[\s\u0085]/gu, "")) return false;
+  const key = normalizedName(name);
+  const conflicts = excludeId === undefined
+    ? await prisma.$queryRaw<{ id: string }[]>`
+        SELECT id FROM "Client"
+        WHERE lower(btrim(regexp_replace("name", ${whitespace}, ' ', 'g'))) = ${key}
+        LIMIT 1`
+    : await prisma.$queryRaw<{ id: string }[]>`
+        SELECT id FROM "Client"
+        WHERE lower(btrim(regexp_replace("name", ${whitespace}, ' ', 'g'))) = ${key}
+          AND id <> ${excludeId}
+        LIMIT 1`;
+  return conflicts.length > 0;
 }
 
 export function createNamedClient(
