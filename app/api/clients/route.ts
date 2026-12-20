@@ -3,6 +3,7 @@ import { toDisplayImageUrl } from "@/lib/image-url";
 import { NextRequest, NextResponse } from "next/server";
 import { Prisma } from "@prisma/client";
 import prisma from "@/lib/prisma";
+import { ClientNameError, createNamedClient, updateNamedClient } from "@/lib/api/clients/name";
 import { getAuthUser } from "@/lib/getAuthUser";
 import { notifyDraftClientCreated } from "@/lib/client-onboarding-notifications";
 import { getRequestOrigin } from "@/lib/request-origin";
@@ -658,12 +659,9 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    const trimmedName = String(name ?? "").trim();
+    const trimmedName = typeof name === "string" ? name.trim() : "";
     if (!trimmedName) {
-      return NextResponse.json(
-        { error: "Client name is required" },
-        { status: 400 },
-      );
+      return new ClientNameError(400).response();
     }
 
     if (packageId) {
@@ -762,7 +760,7 @@ export async function POST(req: NextRequest) {
       } satisfies Prisma.ClientCreateArgs;
 
       client = selectedTemplateId
-        ? await prisma.$transaction(async (tx) => {
+        ? await createNamedClient(createClient, async (tx) => {
             // Serialize claims for this template before checking old assignments and drafts.
             await tx.$queryRaw`SELECT id FROM "Template" WHERE id = ${selectedTemplateId} FOR UPDATE`;
             const template = await tx.template.findUnique({
@@ -799,9 +797,8 @@ export async function POST(req: NextRequest) {
               where: { id: selectedTemplateId },
               data: { [ONBOARDING_TEMPLATE_USED_FIELD]: true },
             });
-            return tx.client.create(createClient);
           })
-        : await prisma.client.create(createClient);
+        : await createNamedClient(createClient);
 
       console.log("POST /api/clients - Client created with ID:", client.id);
       console.log(
@@ -809,6 +806,7 @@ export async function POST(req: NextRequest) {
         (client as any).articleTopics,
       );
     } catch (err: any) {
+      if (err instanceof ClientNameError) return err.response();
       if (err instanceof OnboardingTemplateError) {
         return NextResponse.json({ error: err.message }, { status: err.status });
       }
@@ -1027,7 +1025,7 @@ export async function PUT(req: NextRequest) {
       "imageDrivelink",
     );
 
-    const updated = await prisma.client.update({
+    const updated = await updateNamedClient({
       where: { id },
       data: {
         name,
@@ -1116,6 +1114,7 @@ export async function PUT(req: NextRequest) {
 
     return NextResponse.json(updated);
   } catch (error) {
+    if (error instanceof ClientNameError) return error.response();
     console.error("Error in PUT /api/clients:", error);
 
     if (error instanceof Error) {

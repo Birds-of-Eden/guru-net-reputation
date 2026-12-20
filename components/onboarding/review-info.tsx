@@ -3,7 +3,8 @@
 "use client";
 import { toDisplayImageUrl } from "@/lib/image-url";
 
-import { useMemo, useState, FC, ReactNode, useCallback, memo } from "react";
+import { clientNameError } from "@/lib/client-name";
+import { useRef, useMemo, useState, FC, ReactNode, useCallback, memo } from "react";
 import useSWR from "swr";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -95,6 +96,7 @@ interface ReviewInfoProps {
   formData: OnboardingData;
   onPrevious: () => void;
   clearDraft?: () => void;
+  onNameError: (message: string) => void;
 }
 
 interface InfoItemProps {
@@ -236,7 +238,9 @@ export function ReviewInfo({
   formData,
   onPrevious,
   clearDraft,
+  onNameError,
 }: ReviewInfoProps) {
+  const submitting = useRef(false);
   const [isSaving, setIsSaving] = useState(false);
   const [isSubmitted, setIsSubmitted] = useState(false);
   const [createdClientId, setCreatedClientId] = useState<string | null>(null);
@@ -533,6 +537,8 @@ export function ReviewInfo({
   };
 
   const handleSubmit = async () => {
+    if (submitting.current || isSubmitted) return;
+    submitting.current = true;
     setIsSaving(true);
     try {
       const { profilePicture, ...restOfData } = formData;
@@ -548,8 +554,9 @@ export function ReviewInfo({
 
       const clientResult = await clientRes.json();
       if (!clientRes.ok) {
-        toast.error(clientResult.error || "Failed to create client.");
-        setIsSaving(false);
+        const message = clientNameError(clientRes.status, clientResult);
+        if (message) onNameError(message);
+        else toast.error(clientResult.error || "Failed to create client.");
         return;
       }
       toast.success(
@@ -597,6 +604,7 @@ export function ReviewInfo({
       console.error(err);
       toast.error("An unexpected error occurred during submission.");
     } finally {
+      submitting.current = false;
       setIsSaving(false);
     }
   };
@@ -1035,6 +1043,7 @@ export function ReviewInfo({
         <Button
           variant="outline"
           onClick={onPrevious}
+          disabled={isSaving}
           className="px-8 py-6 text-lg font-semibold border-2 hover:bg-linear-to-r hover:from-indigo-50 hover:to-purple-50 hover:text-indigo-700 hover:border-indigo-400 transition-all duration-200 rounded-xl dark:hover:from-indigo-950/40 dark:hover:to-purple-950/40 dark:hover:text-indigo-300"
         >
           <ArrowLeft className="w-5 h-5 mr-2" />

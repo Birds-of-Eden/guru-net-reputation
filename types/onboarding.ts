@@ -109,5 +109,8 @@ export interface StepProps {
   updateFormData: (data: Partial<OnboardingFormData>) => void;
   onNext: () => void;
   onPrevious: () => void;
+  nameError?: string;
+  onReturnToReview?: () => void;
+  onNameError?: (message: string) => void;
   clearDraft?: () => void;
 }

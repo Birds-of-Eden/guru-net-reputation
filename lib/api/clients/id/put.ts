@@ -1,6 +1,7 @@
 // Generated from original handlers; logic preserved
 import { NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
+import { ClientNameError, updateNamedClient } from "@/lib/api/clients/name";
 import { activeTemplateAssets, tasksWithoutRemovedAssets, settingsWithoutRemovedAssets } from "@/lib/template-site-assets";
 import { assertIsAMOrNull, coerceSocialMedia, recalcAndStoreClientProgress } from "./helpers";
 
@@ -51,7 +52,7 @@ export async function PUT(
     await assertIsAMOrNull(amIdValue);
 
     // αªåαª¬αªíαºçαªƒ (progress αª¼αª╛αªª)
-    const updated = await prisma.client.update({
+    const updated = await updateNamedClient({
       where: { id },
       data: {
         name,
@@ -173,6 +174,7 @@ export async function PUT(
       taskCounts: fresh.taskCounts,
     });
   } catch (error) {
+    if (error instanceof ClientNameError) return error.response();
     console.error(`Error updating client ${id}:`, error);
     // AM invalid αª╣αª▓αºç 400 αªªαºçαªôαºƒαª╛ αª╣αºïαªò
     const message =

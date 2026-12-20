@@ -3,6 +3,7 @@ import { toDisplayImageUrl } from "@/lib/image-url";
 import { attachQcReviewers } from "@/lib/task-completion";
 import { NextRequest, NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
+import { ClientNameError, updateNamedClient } from "@/lib/api/clients/name";
 import { activeTemplateAssets, activeTemplateAssetsWhere, tasksWithoutRemovedAssets, settingsWithoutRemovedAssets } from "@/lib/template-site-assets";
 import type { TaskStatus } from "@prisma/client";
 import { Prisma } from "@prisma/client";
@@ -460,7 +461,7 @@ export async function PUT(
       : undefined;
 
     // আপডেট (progress বাদ)
-    const updated = await prisma.client.update({
+    const updated = await updateNamedClient({
       where: { id },
       data: {
         name,
@@ -603,6 +604,7 @@ export async function PUT(
       taskCounts: fresh.taskCounts,
     });
   } catch (error) {
+    if (error instanceof ClientNameError) return error.response();
     console.error(`Error updating client ${id}:`, error);
     // AM invalid হলে 400 দেওয়া হোক
     const message =

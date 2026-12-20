@@ -2,7 +2,8 @@
 //lint error fixed
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { clientNameError } from "@/lib/client-name";
 import { useForm } from "react-hook-form";
 import { Button } from "@/components/ui/button";
 import {
@@ -178,11 +179,12 @@ export default function ClientEditModal({
   const [newDriveTitle, setNewDriveTitle] = useState("");
   const [newDriveLink, setNewDriveLink] = useState("");
 
+  const submitting = useRef(false);
   const [isSaving, setIsSaving] = useState(false);
   const [avatarUploading, setAvatarUploading] = useState(false);
   const currentAmId = clientData.amId ?? null;
 
-  const { register, handleSubmit, reset, setValue, watch } =
+  const { register, handleSubmit, reset, setValue, watch, setError, formState: { errors } } =
     useForm<FormValues>({
       defaultValues: {
         name: clientData.name ?? "",
@@ -456,6 +458,8 @@ export default function ClientEditModal({
   }, [open, isAdmin, currentAmId]);
 
   const onSubmit = async (values: FormValues) => {
+    if (submitting.current) return;
+    submitting.current = true;
     try {
       setIsSaving(true);
 
@@ -570,6 +574,11 @@ export default function ClientEditModal({
       });
       if (!res.ok) {
         const err = await res.json().catch(() => ({}));
+        const message = clientNameError(res.status, err);
+        if (message) {
+          setError("name", { type: "server", message }, { shouldFocus: true });
+          return;
+        }
         throw new Error(err?.message || `Failed with ${res.status}`);
       }
 
@@ -583,6 +592,7 @@ export default function ClientEditModal({
       console.error(e);
       toast.error(e?.message || "Failed to update client");
     } finally {
+      submitting.current = false;
       setIsSaving(false);
     }
   };
@@ -804,8 +814,17 @@ export default function ClientEditModal({
                       <Input
                         id="name"
                         className="border-slate-300 focus:border-blue-500 dark:border-border"
-                        {...register("name", { required: true })}
+                        aria-invalid={!!errors.name}
+                        aria-describedby={errors.name ? "edit-name-error" : undefined}
+                        {...register("name", {
+                          validate: (value) => !!value?.trim() || "Client name is required",
+                        })}
                       />
+                      {errors.name && (
+                        <p id="edit-name-error" role="alert" className="mt-2 text-sm text-destructive">
+                          {errors.name.message}
+                        </p>
+                      )}
                     </div>
                     
                     {/* Keywords Section */}

@@ -3,7 +3,8 @@
 
 import type React from "react"
 
-import { useState, useEffect } from "react"
+import { useState, useEffect, useRef } from "react"
+import { clientNameError } from "@/lib/client-name"
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -57,9 +58,13 @@ interface ClientEditModalProps {
 
 export function ClientEditModal({ client, isOpen, onClose, onUpdate }: ClientEditModalProps) {
   const [formData, setFormData] = useState<Partial<Client>>({})
+  const nameInput = useRef<HTMLInputElement>(null)
+  const submitting = useRef(false)
+  const [nameError, setNameError] = useState("")
   const [isLoading, setIsLoading] = useState(false)
 
   useEffect(() => {
+    setNameError("")
     if (client) {
       setFormData({
         ...client,
@@ -67,12 +72,14 @@ export function ClientEditModal({ client, isOpen, onClose, onUpdate }: ClientEdi
         birthDate: client.birthDate ? new Date(client.birthDate).toISOString().split("T")[0] : "",
       })
     }
-  }, [client])
+  }, [client, isOpen])
 
   if (!client) return null
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
+    if (submitting.current) return
+    submitting.current = true
     setIsLoading(true)
 
     try {
@@ -95,17 +102,25 @@ export function ClientEditModal({ client, isOpen, onClose, onUpdate }: ClientEdi
         onUpdate(result.client)
         onClose()
       } else {
-        toast.error(result.error || "Failed to update client")
+        const message = clientNameError(response.status, result)
+        if (message) {
+          setNameError(message)
+          nameInput.current?.focus()
+        } else {
+          toast.error(result.error || "Failed to update client")
+        }
       }
     } catch (error) {
       console.error("Error updating client:", error)
       toast.error("Failed to update client")
     } finally {
+      submitting.current = false
       setIsLoading(false)
     }
   }
 
   const handleInputChange = (field: string, value: any) => {
+    if (field === "name") setNameError("")
     setFormData((prev) => ({
       ...prev,
       [field]: value,
@@ -152,10 +167,18 @@ export function ClientEditModal({ client, isOpen, onClose, onUpdate }: ClientEdi
                     <Label htmlFor="name">Full Name</Label>
                     <Input
                       id="name"
+                      ref={nameInput}
+                      aria-invalid={!!nameError}
+                      aria-describedby={nameError ? "edit-name-error" : undefined}
                       value={formData.name || ""}
                       onChange={(e) => handleInputChange("name", e.target.value)}
                       required
                     />
+                    {nameError && (
+                      <p id="edit-name-error" role="alert" className="mt-2 text-sm text-destructive">
+                        {nameError}
+                      </p>
+                    )}
                   </div>
 
                   <div>

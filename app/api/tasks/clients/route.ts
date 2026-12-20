@@ -2,6 +2,7 @@
 
 import { type NextRequest, NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
+import { ClientNameError, createNamedClient } from "@/lib/api/clients/name";
 import { tasksWithoutRemovedAssets } from "@/lib/template-site-assets";
 
 const ASSET_CREATION_TYPES = new Set([
@@ -278,7 +279,7 @@ export async function POST(req: NextRequest) {
       return raw || "OTHER";
     };
 
-    const client = await prisma.client.create({
+    const client = await createNamedClient({
       data: {
         name,
         birthdate: birthdate ? new Date(birthdate) : undefined,
@@ -296,26 +297,25 @@ export async function POST(req: NextRequest) {
         packageId,
         startDate: startDate ? new Date(startDate) : undefined,
         dueDate: dueDate ? new Date(dueDate) : undefined,
-        socialMedias: {
-          create: Array.isArray(socialLinks)
-            ? socialLinks
-                .filter((l: any) => l && l.platform && l.url)
-                .map((l: any) => ({
-                  platform: normalizePlatform(l.platform) as any,
-                  url: l.url as string,
-                  username: l.username ?? null,
-                  email: l.email ?? null,
-                  phone: l.phone ?? null,
-                  password: l.password ?? null,
-                  notes: l.notes ?? null,
-                }))
-            : [],
-        },
-      } as any,
+        socialMedia: Array.isArray(socialLinks)
+          ? socialLinks
+              .filter((l: any) => l && l.platform && l.url)
+              .map((l: any) => ({
+                platform: normalizePlatform(l.platform),
+                url: l.url as string,
+                username: l.username ?? null,
+                email: l.email ?? null,
+                phone: l.phone ?? null,
+                password: l.password ?? null,
+                notes: l.notes ?? null,
+              }))
+          : [],
+      },
     });
 
     return NextResponse.json(client, { status: 201 });
   } catch (error) {
+    if (error instanceof ClientNameError) return error.response();
     return NextResponse.json(
       { error: error instanceof Error ? error.message : "Unknown error" },
       { status: 500 }

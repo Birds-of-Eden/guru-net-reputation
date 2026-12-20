@@ -32,6 +32,7 @@ const steps = [
 
 export default function OnboardingPage() {
   const [currentStep, setCurrentStep] = useState(1);
+  const [nameError, setNameError] = useState("");
   const [formData, setFormData] = useState<OnboardingFormData>({
     name: "",
     socialLinks: [],
@@ -42,6 +43,7 @@ export default function OnboardingPage() {
 
   // ⚡ OPTIMIZED: Memoize handler to prevent re-creation
   const updateFormData = useCallback((data: Partial<OnboardingFormData>) => {
+    if (data.name !== undefined) setNameError("");
     setFormData((prev) => ({ ...prev, ...data }));
   }, []);
 
@@ -127,6 +129,12 @@ export default function OnboardingPage() {
               <CurrentStepComponent
                 formData={formData}
                 updateFormData={updateFormData}
+                nameError={nameError}
+                onReturnToReview={() => setCurrentStep(steps.length)}
+                onNameError={(message: string) => {
+                  setNameError(message);
+                  setCurrentStep(1);
+                }}
                 onNext={nextStep}
                 onPrevious={previousStep}
                 clearDraft={clearDraft}

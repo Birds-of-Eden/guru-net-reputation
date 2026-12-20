@@ -1,6 +1,7 @@
 // app/api/dataentryclient/route.ts
 import { NextRequest, NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
+import { ClientNameError, createNamedClient } from "@/lib/api/clients/name";
 
 function asPositiveInt(v: string | null, def: number, cap: number) {
   const n = Number(v ?? "");
@@ -142,7 +143,7 @@ export async function POST(req: NextRequest) {
       return raw || "OTHER";
     };
 
-    const client = await prisma.client.create({
+    const client = await createNamedClient({
       data: {
         name,
         birthdate: birthdate ? new Date(birthdate) : undefined,
@@ -196,6 +197,7 @@ export async function POST(req: NextRequest) {
 
     return NextResponse.json(client, { status: 201 });
   } catch (error) {
+    if (error instanceof ClientNameError) return error.response();
     return NextResponse.json(
       { error: error instanceof Error ? error.message : "Unknown error" },
       { status: 500 }

@@ -44,7 +44,12 @@ type AMUser = {
   email: string | null;
 };
 
-export function GeneralInfo({ formData, updateFormData, onNext }: StepProps) {
+export function GeneralInfo({
+  formData, updateFormData, onNext, nameError, onReturnToReview,
+}: StepProps) {
+  // A rejected submission has already completed the intermediate steps.
+  const [correctingName] = useState(!!nameError);
+
   // ----- AM fetching state -----
   const [ams, setAms] = useState<AMUser[]>([]);
   const [amsLoading, setAmsLoading] = useState<boolean>(false);
@@ -142,12 +147,20 @@ export function GeneralInfo({ formData, updateFormData, onNext }: StepProps) {
             </Label>
             <Input
               id="name"
+              autoFocus={!!nameError}
+              aria-invalid={!!nameError}
+              aria-describedby={nameError ? "client-name-error" : undefined}
               value={formData.name || ""}
               onChange={(e) => updateFormData({ name: e.target.value })}
               placeholder="Enter your full name"
               className="mt-2 h-12 border-2 border-gray-200 focus:border-violet-500 focus:ring-4 focus:ring-violet-100 transition-all duration-200 rounded-xl dark:border-border"
               required
             />
+            {nameError && (
+              <p id="client-name-error" role="alert" className="mt-2 text-sm text-destructive">
+                {nameError}
+              </p>
+            )}
           </div>
 
           <KeywordInput formData={formData} updateFormData={updateFormData} />
@@ -532,16 +545,16 @@ export function GeneralInfo({ formData, updateFormData, onNext }: StepProps) {
             <TooltipTrigger asChild>
               <div tabIndex={0}>
                 <Button
-                  onClick={onNext}
+                  onClick={correctingName && onReturnToReview ? onReturnToReview : onNext}
                   disabled={
-                    !formData.name ||
+                    !formData.name?.trim() ||
                     !formData.gender ||
                     !formData.status ||
                     !formData.amId
                   }
                   className="px-8 py-6 text-lg font-semibold bg-linear-to-r from-violet-600 via-purple-600 to-fuchsia-600 hover:from-violet-700 hover:via-purple-700 hover:to-fuchsia-700 text-white rounded-xl shadow-xl hover:shadow-2xl transform hover:scale-105 transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed disabled:transform-none"
                 >
-                  Continue to Next Step
+                  {correctingName && onReturnToReview ? "Return to Review" : "Continue to Next Step"}
                   <svg
                     className="w-5 h-5 ml-2 inline-block"
                     fill="none"
@@ -558,7 +571,7 @@ export function GeneralInfo({ formData, updateFormData, onNext }: StepProps) {
                 </Button>
               </div>
             </TooltipTrigger>
-            {(!formData.name ||
+            {(!formData.name?.trim() ||
               !formData.gender ||
               !formData.status ||
               !formData.amId) && (
