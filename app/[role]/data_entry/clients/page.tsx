@@ -175,7 +175,7 @@ export default function DataEntryDashboardPage() {
   // ---------- SWR: packages ----------
   const { data: packagesData, isLoading: packagesLoading } = useSWR<
     PackageItem[]
-  >("/api/packages", packagesFetcher, {
+  >("/api/packages?select=id,name", packagesFetcher, {
     revalidateOnFocus: false,
     revalidateOnReconnect: true,
     dedupingInterval: 30000,

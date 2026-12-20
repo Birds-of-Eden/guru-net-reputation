@@ -104,21 +104,51 @@ export async function GET(req: NextRequest) {
   try {
     const { searchParams } = new URL(req.url);
     const clientId = searchParams.get("clientId") ?? undefined;
+    const clientIds = (searchParams.get("clientIds") ?? "")
+      .split(",").map(id => id.trim()).filter(Boolean).slice(0, 500);
+    const summary = searchParams.get("summary") === "1";
     const pageSize = Number(searchParams.get("pageSize") ?? 100);
     const completedByUserId = searchParams.get("completedByUserId") ?? undefined;
+
+    if (summary) {
+      const ids = clientIds.length ? clientIds : clientId ? [clientId] : [];
+      if (!ids.length) return NextResponse.json({ message: "clientId or clientIds is required" }, { status: 400 });
+      const [from, toExclusive, todayStart, sevenDaysStart, thirtyDaysStart] = [
+        "from", "toExclusive", "todayStart", "sevenDaysStart", "thirtyDaysStart",
+      ].map(key => {
+        const value = searchParams.get(key);
+        const date = value ? new Date(value) : null;
+        return date && Number.isFinite(date.getTime()) ? date : null;
+      });
+      const rows = await prisma.task.findMany({
+        where: { assignment: { clientId: { in: ids } } },
+        select: { dataEntryReport: true },
+      });
+      const completedDates = rows.flatMap(row => {
+        const value = (row.dataEntryReport as any)?.completedBy;
+        if (typeof value !== "string") return [];
+        const date = new Date(value);
+        return Number.isFinite(date.getTime()) ? [date] : [];
+      });
+      const filtered = completedDates.filter(date => (!from || date >= from) && (!toExclusive || date < toExclusive));
+      const byStatus: Record<string, number> = {};
+      if (filtered.length) byStatus.completed = filtered.length;
+      return NextResponse.json({
+        stats: {
+          totalInRange: filtered.length,
+          today: completedDates.filter(date => todayStart && date >= todayStart).length,
+          last7Days: completedDates.filter(date => sevenDaysStart && date >= sevenDaysStart).length,
+          last30Days: completedDates.filter(date => thirtyDaysStart && date >= thirtyDaysStart).length,
+          byStatus,
+        },
+      });
+    }
 
     if (!clientId)
       return NextResponse.json(
         { message: "clientId is required" },
         { status: 400 }
       );
-
-    // Quick DB preflight (surfaces P1001/P1017 immediately)
-    try {
-      await prisma.$queryRaw`SELECT 1`;
-    } catch (e) {
-      return fail("GET.db-preflight", e);
-    }
 
     const rows = await prisma.task.findMany({
       where: {

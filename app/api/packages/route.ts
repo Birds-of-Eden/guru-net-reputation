@@ -3,21 +3,18 @@
 import { NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 
-export async function GET() {
+export async function GET(req: Request) {
   try {
-    const packages = await prisma.package.findMany({
-      include: {
-        templates: {
-          select: {
-            id: true,
-            name: true,
-          },
-        },
-      },
-      orderBy: {
-        createdAt: "desc",
-      },
-    });
+    const lightweight = new URL(req.url).searchParams.get("select") === "id,name";
+    const packages = lightweight
+      ? await prisma.package.findMany({
+          select: { id: true, name: true },
+          orderBy: { createdAt: "desc" },
+        })
+      : await prisma.package.findMany({
+          include: { templates: { select: { id: true, name: true } } },
+          orderBy: { createdAt: "desc" },
+        });
     return NextResponse.json(packages);
   } catch (error) {
     console.error("Error fetching packages:", error);

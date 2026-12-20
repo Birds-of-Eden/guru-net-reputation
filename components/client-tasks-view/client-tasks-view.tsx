@@ -206,10 +206,11 @@ interface Agent {
 }
 
 // ===== Storage keys =====
-const PAGE_SIZE = 1000; // load all tasks in one request for full lists
+const API_PAGE_SIZE = 100; // Keep requests within the API's bounded page limit.
 const RUN_KEY = "runningTaskTimer"; // only the actively running timer
 const PAUSE_KEY = "pausedTaskTimer"; // at most one paused task
 const LOCK_KEY = "globalTimerLock"; // navigation lock
+const REFRESH_RECOVERY_KEY = "runningTaskTimerRefreshRecovery";
 const TIMER_EVENT_QUEUE_KEY = "taskTimerEventQueue";
 const TIMER_RESUME_REASON = "__RESUME__";
 const TIMER_START_REASON = "__START__";
@@ -221,6 +222,39 @@ const EXCLUDED_CATEGORIES = ["Social Communication"];
 
 type StoredTimer = TimerState & { savedAt?: number; agentId?: string };
 type QueuedTimerEvent = { taskId: string; reason: string; timestamp: string };
+
+async function fetchAllTaskPages(url: string) {
+  const firstUrl = new URL(url, window.location.origin);
+  firstUrl.searchParams.set("pageSize", String(API_PAGE_SIZE));
+  firstUrl.searchParams.set("page", "1");
+
+  const fetchPage = async (pageUrl: URL) => {
+    const response = await fetch(pageUrl.toString(), { cache: "no-store" });
+    if (!response.ok) {
+      const payload = await response.json().catch(() => ({}));
+      throw new Error(
+        payload?.error || payload?.message || `Failed to fetch tasks (${response.status})`,
+      );
+    }
+    return response.json();
+  };
+
+  const firstPage = await fetchPage(firstUrl);
+  const pages = [firstPage];
+  for (let page = 2; page <= firstPage.totalPages; page += 1) {
+    const pageUrl = new URL(firstUrl);
+    pageUrl.searchParams.set("page", String(page));
+    pages.push(await fetchPage(pageUrl));
+  }
+
+  const seen = new Set<string>();
+  const tasks = pages.flatMap((page) => page.tasks ?? []).filter((task: Task) => {
+    if (seen.has(task.id)) return false;
+    seen.add(task.id);
+    return true;
+  });
+  return { ...firstPage, tasks };
+}
 
 /* =========================
    Utils
@@ -464,6 +498,7 @@ export function ClientTasksView({
   const pinnedTaskRef = useRef<Task | null>(null);
   const lastTimerSaveRef = useRef<number>(0);
   const sessionIdRef = useRef<string>(getOrCreateSessionId());
+  const pageExitHandledRef = useRef(false);
   const [page, setPage] = useState(1);
   const pageRef = useRef(1);
   const [visibleCount, setVisibleCount] = useState(0);
@@ -606,7 +641,7 @@ export function ClientTasksView({
       const params = new URLSearchParams();
       params.set("agentId", agentId);
       params.set("page", String(page));
-      params.set("pageSize", String(PAGE_SIZE));
+      params.set("pageSize", String(API_PAGE_SIZE));
       if (mergedExcludedCategories.length > 0) {
         params.set("excludeCategories", mergedExcludedCategories.join(","));
       }
@@ -628,7 +663,7 @@ export function ClientTasksView({
     const params = new URLSearchParams();
     params.set("agentId", agentId);
     params.set("status", "completed");
-    params.set("pageSize", "1000"); // Large number to get all completed tasks
+    params.set("pageSize", String(API_PAGE_SIZE));
     if (mergedExcludedCategories.length > 0) {
       params.set("excludeCategories", mergedExcludedCategories.join(","));
     }
@@ -652,18 +687,7 @@ export function ClientTasksView({
     mutate,
   } = useSWR(
     taskKey,
-    async (url: string) => {
-      const res = await fetch(url, { cache: "no-store" });
-      if (!res.ok) {
-        const payload = await res.json().catch(() => ({}));
-        const message =
-          payload?.error ||
-          payload?.message ||
-          `Failed to fetch tasks (${res.status})`;
-        throw new Error(message);
-      }
-      return res.json();
-    },
+    fetchAllTaskPages,
     {
       keepPreviousData: true,
     },
@@ -674,18 +698,7 @@ export function ClientTasksView({
     error: completedTasksError,
     isLoading: isLoadingCompletedTasks,
     mutate: mutateCompletedTasks,
-  } = useSWR(completedTasksKey, async (url: string) => {
-    const res = await fetch(url, { cache: "no-store" });
-    if (!res.ok) {
-      const payload = await res.json().catch(() => ({}));
-      const message =
-        payload?.error ||
-        payload?.message ||
-        `Failed to fetch completed tasks (${res.status})`;
-      throw new Error(message);
-    }
-    return res.json();
-  });
+  } = useSWR(completedTasksKey, fetchAllTaskPages);
 
   const tasksFromServer = useMemo(
     () => (taskResponse?.tasks as Task[]) ?? [],
@@ -1187,14 +1200,42 @@ export function ClientTasksView({
 
   const loadTimerFromStorage = useCallback(() => {
     try {
-      const raw =
-        localStorage.getItem(RUN_KEY) ?? localStorage.getItem("taskTimer");
+      const recoveryRaw = sessionStorage.getItem(REFRESH_RECOVERY_KEY);
+      const navigationType = performance
+        .getEntriesByType("navigation")
+        .map((entry) => (entry as PerformanceNavigationTiming).type)[0];
+      const isRefreshRecovery = navigationType === "reload" && !!recoveryRaw;
+      const raw = isRefreshRecovery
+        ? recoveryRaw
+        : localStorage.getItem(RUN_KEY) ?? localStorage.getItem("taskTimer");
       const lockRaw =
         localStorage.getItem(LOCK_KEY) ??
         localStorage.getItem("globalTimerLock");
 
       if (raw) {
         const timerData = JSON.parse(raw) as StoredTimer;
+        if (isRefreshRecovery) {
+          sessionStorage.removeItem(REFRESH_RECOVERY_KEY);
+        }
+        const task =
+          tasksRef.current.find((t) => t.id === timerData.taskId) ??
+          completedTasksFromServer.find((t) => t.id === timerData.taskId);
+        if (task?.status === "completed" || task?.status === "qc_approved") {
+          localStorage.removeItem(RUN_KEY);
+          localStorage.removeItem(PAUSE_KEY);
+          localStorage.removeItem("taskTimer");
+          localStorage.removeItem(LOCK_KEY);
+          localStorage.removeItem("globalTimerLock");
+          setTimerState(null);
+          setPausedTimer(null);
+          setGlobalTimerLock({
+            isLocked: false,
+            taskId: null,
+            agentId: null,
+            taskName: null,
+          });
+          return null;
+        }
         const savedAt = timerData.savedAt ?? Date.now();
         const ownedByThisTab =
           !!timerData.ownerId && timerData.ownerId === sessionIdRef.current;
@@ -1232,6 +1273,7 @@ export function ClientTasksView({
         if (
           timerData.isRunning &&
           allowAutoPause &&
+          !isRefreshRecovery &&
           Date.now() - savedAt > AUTO_PAUSE_THRESHOLD_MS
         ) {
           const baseTimer: TimerState = {
@@ -1248,7 +1290,6 @@ export function ClientTasksView({
             ownerId: timerData.ownerId,
             baseSpentSeconds,
           };
-          const task = getTaskById(timerData.taskId);
           const autoPaused: TimerState = {
             ...baseTimer,
             remainingSeconds: calculateRemainingSeconds(
@@ -1286,6 +1327,9 @@ export function ClientTasksView({
         };
 
         setTimerState(restored);
+        if (isRefreshRecovery && restored.isRunning) {
+          saveTimerToStorage(restored);
+        }
         if (restored.isRunning && timerData.savedAt) {
           lastTimerSaveRef.current = timerData.savedAt;
         }
@@ -1295,8 +1339,6 @@ export function ClientTasksView({
           setGlobalTimerLock(lock);
         }
 
-        const task =
-          tasksRef.current.find((t) => t.id === restored.taskId) ?? undefined;
         const taskName = task?.name || lock?.taskName || "Unknown Task";
         toast.info(
           restored.isRunning
@@ -1309,12 +1351,19 @@ export function ClientTasksView({
       console.error("Failed to load timer:", e);
     }
     return null;
-  }, [getTaskById, logTimerEvent, saveTimerToStorage, setGlobalTimerLock]);
+  }, [
+    completedTasksFromServer,
+    getTaskById,
+    logTimerEvent,
+    saveTimerToStorage,
+    setGlobalTimerLock,
+  ]);
 
   useEffect(() => {
+    if (isInitialLoading || isLoadingCompletedTasks) return;
     loadTimerFromStorage();
     loadPausedFromStorage();
-  }, [loadPausedFromStorage, loadTimerFromStorage]);
+  }, [isInitialLoading, isLoadingCompletedTasks, loadPausedFromStorage, loadTimerFromStorage]);
 
   useEffect(() => {
     const handleStorage = (event: StorageEvent) => {
@@ -1360,7 +1409,24 @@ export function ClientTasksView({
 
   useEffect(() => {
     const handlePageHide = (event: PageTransitionEvent) => {
-      if (event.persisted) return;
+      if (event.persisted || pageExitHandledRef.current) return;
+      pageExitHandledRef.current = true;
+      if (
+        timerState?.isRunning &&
+        (!timerState.ownerId || timerState.ownerId === sessionIdRef.current)
+      ) {
+        const now = Date.now();
+        const task = getTaskById(timerState.taskId);
+        const recovery: StoredTimer = {
+          ...timerState,
+          remainingSeconds: calculateRemainingSeconds(task, timerState, now),
+          savedAt: now,
+          agentId,
+        };
+        try {
+          sessionStorage.setItem(REFRESH_RECOVERY_KEY, JSON.stringify(recovery));
+        } catch {}
+      }
       autoPauseActiveTimer(`${AUTO_PAUSE_REASON}_UNLOAD`, Date.now(), {
         preferBeacon: true,
       });
@@ -1371,7 +1437,7 @@ export function ClientTasksView({
       window.removeEventListener("pagehide", handlePageHide);
       window.removeEventListener("beforeunload", handlePageHide as any);
     };
-  }, [autoPauseActiveTimer]);
+  }, [agentId, autoPauseActiveTimer, getTaskById, timerState]);
 
   useEffect(() => {
     if (!timerState) return;
@@ -2274,9 +2340,9 @@ export function ClientTasksView({
   };
 
   return (
-    <div className="min-h-screen w-full max-w-[100vw] overflow-x-hidden bg-linear-to-br from-gray-50 via-blue-50 to-indigo-100 dark:from-gray-900 dark:via-blue-900/20 dark:to-indigo-900/20 p-4 lg:p-8">
-      <div className="space-y-8 w-full max-w-[100vw] overflow-x-hidden">
-        <div className="flex items-center justify-between">
+    <div className="min-h-screen w-full max-w-[100vw] overflow-x-hidden bg-background p-4 lg:p-6">
+      <div className="space-y-5 w-full max-w-[100vw] overflow-x-hidden">
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border/70 bg-card px-4 py-3 shadow-sm">
           <div className="flex items-center space-x-4">
             <Button
               variant="ghost"
@@ -2292,16 +2358,16 @@ export function ClientTasksView({
               Back to Clients
             </Button>
             <div>
-              <h1 className="text-3xl font-bold text-gray-900 dark:text-gray-50">
+              <h1 className="text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">
                 {clientName}
               </h1>
-              <p className="text-gray-600 dark:text-gray-400">
+              <p className="text-sm text-muted-foreground">
                 Task Management Dashboard
               </p>
             </div>
           </div>
-          <div className="flex items-center gap-3 flex-wrap justify-end text-right">
-            <span className="text-sm text-gray-600 dark:text-gray-400">
+          <div className="flex flex-wrap items-center justify-end gap-3 text-right">
+            <span className="text-sm text-muted-foreground">
               Showing {visibleCount} of {totalTasks} tasks
             </span>
             <Button
@@ -2317,95 +2383,90 @@ export function ClientTasksView({
           </div>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-5 gap-6">
-          <Card className="relative overflow-hidden border-0 shadow-lg bg-linear-to-br from-blue-500 to-blue-600 text-white">
-            <div className="absolute inset-0 bg-linear-to-br from-white/10 to-transparent dark:from-card/10" />
-            <CardHeader className="relative flex flex-row items-center justify-between space-y-0 pb-2">
-              <CardTitle className="text-sm font-medium text-blue-100">
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+          <Card className="border border-border/70 bg-card shadow-sm">
+            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+              <CardTitle className="text-sm font-medium text-muted-foreground">
                 Total Tasks
               </CardTitle>
-              <div className="p-2 bg-white/20 rounded-lg dark:bg-card/20">
-                <Activity className="h-5 w-5 text-white" />
+              <div className="rounded-lg bg-muted p-2">
+                <Activity className="h-5 w-5 text-muted-foreground" />
               </div>
             </CardHeader>
-            <CardContent className="relative">
-              <div className="text-3xl font-bold text-white">{stats.total}</div>
-              <p className="text-xs text-blue-100 mt-1">All assigned tasks</p>
+            <CardContent>
+              <div className="text-2xl font-semibold tracking-tight text-foreground">{stats.total}</div>
+              <p className="text-xs text-muted-foreground mt-1">All assigned tasks</p>
             </CardContent>
           </Card>
 
-          <Card className="relative overflow-hidden border-0 shadow-lg bg-linear-to-br from-emerald-500 to-emerald-600 text-white">
-            <div className="absolute inset-0 bg-linear-to-br from-white/10 to-transparent dark:from-card/10" />
-            <CardHeader className="relative flex flex-row items-center justify-between space-y-0 pb-2">
-              <CardTitle className="text-sm font-medium text-emerald-100">
+          <Card className="border border-border/70 bg-card shadow-sm">
+            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+              <CardTitle className="text-sm font-medium text-muted-foreground">
                 Completed
               </CardTitle>
-              <div className="p-2 bg-white/20 rounded-lg dark:bg-card/20">
-                <CheckCircle className="h-5 w-5 text-white" />
+              <div className="rounded-lg bg-muted p-2">
+                <CheckCircle className="h-5 w-5 text-muted-foreground" />
               </div>
             </CardHeader>
-            <CardContent className="relative">
-              <div className="text-3xl font-bold text-white">
+            <CardContent>
+              <div className="text-2xl font-semibold tracking-tight text-foreground">
                 {stats.completed}
               </div>
             </CardContent>
           </Card>
 
-          <Card className="relative overflow-hidden border-0 shadow-lg bg-linear-to-br from-amber-500 to-amber-600 text-white">
-            <div className="absolute inset-0 bg-linear-to-br from-white/10 to-transparent dark:from-card/10" />
-            <CardHeader className="relative flex flex-row items-center justify-between space-y-0 pb-2">
-              <CardTitle className="text-sm font-medium text-amber-100">
+          <Card className="border border-border/70 bg-card shadow-sm">
+            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+              <CardTitle className="text-sm font-medium text-muted-foreground">
                 In Progress
               </CardTitle>
-              <div className="p-2 bg-white/20 rounded-lg dark:bg-card/20">
-                <Play className="h-5 w-5 text-white" />
+              <div className="rounded-lg bg-muted p-2">
+                <Play className="h-5 w-5 text-muted-foreground" />
               </div>
             </CardHeader>
-            <CardContent className="relative">
-              <div className="text-3xl font-bold text-white">
+            <CardContent>
+              <div className="text-2xl font-semibold tracking-tight text-foreground">
                 {stats.inProgress}
               </div>
-              <p className="text-xs text-amber-100 mt-1">
+              <p className="text-xs text-muted-foreground mt-1">
                 Currently working on
               </p>
             </CardContent>
           </Card>
 
-          <Card className="relative overflow-hidden border-0 shadow-lg bg-linear-to-br from-red-500 to-red-600 text-white">
-            <div className="absolute inset-0 bg-linear-to-br from-white/10 to-transparent dark:from-card/10" />
-            <CardHeader className="relative flex flex-row items-center justify-between space-y-0 pb-2">
-              <CardTitle className="text-sm font-medium text-red-100">
+          <Card className="border border-border/70 bg-card shadow-sm">
+            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+              <CardTitle className="text-sm font-medium text-muted-foreground">
                 Overdue
               </CardTitle>
-              <div className="p-2 bg-white/20 rounded-lg dark:bg-card/20">
-                <AlertCircle className="h-5 w-5 text-white" />
+              <div className="rounded-lg bg-muted p-2">
+                <AlertCircle className="h-5 w-5 text-muted-foreground" />
               </div>
             </CardHeader>
-            <CardContent className="relative">
-              <div className="text-3xl font-bold text-white">
+            <CardContent>
+              <div className="text-2xl font-semibold tracking-tight text-foreground">
                 {overdueCount}
               </div>
-              <p className="text-xs text-red-100 mt-1">
+              <p className="text-xs text-muted-foreground mt-1">
                 Need immediate attention
               </p>
             </CardContent>
           </Card>
 
-          <Card className="relative overflow-hidden border-0 shadow-lg bg-linear-to-br from-purple-500 to-purple-600 text-white">
-            <div className="absolute inset-0 bg-linear-to-br from-white/10 to-transparent dark:from-card/10" />
-            <CardHeader className="relative flex flex-row items-center justify-between space-y-0 pb-2">
-              <CardTitle className="text-sm font-medium text-purple-100">
+          <Card className="border border-border/70 bg-card shadow-sm">
+            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+              <CardTitle className="text-sm font-medium text-muted-foreground">
                 QC Approved
               </CardTitle>
-              <div className="p-2 bg-white/20 rounded-lg dark:bg-card/20">
-                <ShieldCheck className="h-5 w-5 text-white" />
+              <div className="rounded-lg bg-muted p-2">
+                <ShieldCheck className="h-5 w-5 text-muted-foreground" />
               </div>
             </CardHeader>
-            <CardContent className="relative">
-              <div className="text-3xl font-bold text-white">
+            <CardContent>
+              <div className="text-2xl font-semibold tracking-tight text-foreground">
                 {stats.qc_approved}
               </div>
-              <p className="text-xs text-purple-100 mt-1">Approved by QC</p>
+              <p className="text-xs text-muted-foreground mt-1">Approved by QC</p>
             </CardContent>
           </Card>
         </div>
@@ -2413,12 +2474,8 @@ export function ClientTasksView({
         <div className="flex justify-end">
           <Dialog open={isClientModalOpen} onOpenChange={setIsClientModalOpen}>
             <DialogTrigger asChild>
-              <Button className="relative rounded-2xl p-0 bg-transparent hover:bg-transparent overflow-hidden isolate">
-                <BackgroundGradient className="rounded-2xl">
-                  <div className="rounded-2xl px-5 py-2.5 text-white">
-                    Open Client&apos;s Information
-                  </div>
-                </BackgroundGradient>
+              <Button className="rounded-lg" variant="outline">
+                Open Client&apos;s Information
               </Button>
             </DialogTrigger>
 
@@ -2445,6 +2502,7 @@ export function ClientTasksView({
         <div className="max-w-full overflow-x-hidden">
           <TaskList
             clientName={clientName}
+            agentId={agentId}
             tasks={tasks}
             filteredTasks={filteredTasks}
             pinnedTask={pinnedTask}
