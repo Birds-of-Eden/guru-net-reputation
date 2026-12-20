@@ -22,7 +22,7 @@ export const DEFAULT_EMD = [
   },
 ];
 
-// ─── 34 Social Assets (template defaults) ───────────────────────────────
+// ─── 41 Social Assets (template defaults) ───────────────────────────────
 export const DEFAULT_SOCIAL_SITES = [
   {
     name: "Behance",
@@ -104,6 +104,14 @@ export const DEFAULT_SOCIAL_SITES = [
     defaultIdealDurationMinutesForPosting: 3,
     defaultPostingFrequency: 0, // No activity
   },
+  {
+    name: "HubPages",
+    url: "https://hubpages.com",
+    isRequired: true,
+    defaultIdealDurationMinutes: 20,
+    defaultIdealDurationMinutesForPosting: 0,
+    defaultPostingFrequency: 0,
+  },
 
   {
     name: "Flickr",
@@ -167,6 +175,14 @@ export const DEFAULT_SOCIAL_SITES = [
     defaultIdealDurationMinutes: 16,
     defaultIdealDurationMinutesForPosting: 3,
     defaultPostingFrequency: 0, // No activity
+  },
+  {
+    name: "Completed.com",
+    url: "https://completed.com/",
+    isRequired: true,
+    defaultIdealDurationMinutes: 15,
+    defaultIdealDurationMinutesForPosting: 0,
+    defaultPostingFrequency: 0,
   },
 
   {
@@ -242,6 +258,14 @@ export const DEFAULT_SOCIAL_SITES = [
     defaultIdealDurationMinutesForPosting: 0,
     defaultPostingFrequency: 0,
   },
+  {
+    name: "Wattpad",
+    url: "https://www.wattpad.com/stories/signup",
+    isRequired: true,
+    defaultIdealDurationMinutes: 20,
+    defaultIdealDurationMinutesForPosting: 0,
+    defaultPostingFrequency: 0,
+  },
 
   {
     name: "SoundCloud", // new
@@ -296,6 +320,22 @@ export const DEFAULT_SOCIAL_SITES = [
     defaultIdealDurationMinutesForPosting: 0,
     defaultPostingFrequency: 0,
   },
+  {
+    name: "Bluesky",
+    url: "https://bsky.app/profile",
+    isRequired: true,
+    defaultIdealDurationMinutes: 15,
+    defaultIdealDurationMinutesForPosting: 0,
+    defaultPostingFrequency: 0,
+  },
+  {
+    name: "Creator-Spring",
+    url: "https://www.creator-spring.com/",
+    isRequired: true,
+    defaultIdealDurationMinutes: 15,
+    defaultIdealDurationMinutesForPosting: 0,
+    defaultPostingFrequency: 0,
+  },
 
   {
     name: "Webflow",
@@ -332,9 +372,25 @@ export const DEFAULT_SOCIAL_SITES = [
     defaultIdealDurationMinutesForPosting: 0,
     defaultPostingFrequency: 0,
   },
+  {
+    name: "DoYouBuzz",
+    url: "https://www.doyoubuzz.com/us",
+    isRequired: true,
+    defaultIdealDurationMinutes: 18,
+    defaultIdealDurationMinutesForPosting: 0,
+    defaultPostingFrequency: 0,
+  },
+  {
+    name: "Infogram",
+    url: "https://infogram.com/",
+    isRequired: true,
+    defaultIdealDurationMinutes: 18,
+    defaultIdealDurationMinutesForPosting: 0,
+    defaultPostingFrequency: 0,
+  },
 ];
 
-// ─── 11 Web 2.0 Assets (template defaults) ──────────────────────────────
+// ─── 13 Web 2.0 Assets (template defaults) ──────────────────────────────
 export const DEFAULT_WEB2_SITES = [
   {
     name: "Medium",
@@ -436,9 +492,25 @@ export const DEFAULT_WEB2_SITES = [
     defaultIdealDurationMinutesForPosting: 10,
     defaultPostingFrequency: 3,
   },
+  {
+    name: "Site123.me",
+    url: "https://www.site123.me/",
+    isRequired: true,
+    defaultIdealDurationMinutes: 35,
+    defaultIdealDurationMinutesForPosting: 10,
+    defaultPostingFrequency: 3,
+  },
+  {
+    name: "Vocal Media",
+    url: "https://vocal.media/authors",
+    isRequired: true,
+    defaultIdealDurationMinutes: 25,
+    defaultIdealDurationMinutesForPosting: 10,
+    defaultPostingFrequency: 3,
+  },
 ];
 
-// ─── 10 Additional Assets (template defaults) ───────────────────────────
+// ─── 13 Additional Supporting Assets (template defaults) ────────────────
 export const DEFAULT_ADDITIONAL_SITES = [
   {
     name: "Triberr",
@@ -459,6 +531,14 @@ export const DEFAULT_ADDITIONAL_SITES = [
   {
     name: "Dwell",
     url: "https://www.dwell.com/",
+    isRequired: true,
+    defaultIdealDurationMinutes: 15,
+    defaultIdealDurationMinutesForPosting: 0,
+    defaultPostingFrequency: 0,
+  },
+  {
+    name: "Creator-Spring",
+    url: "https://www.creator-spring.com/",
     isRequired: true,
     defaultIdealDurationMinutes: 15,
     defaultIdealDurationMinutesForPosting: 0,
@@ -497,6 +577,14 @@ export const DEFAULT_ADDITIONAL_SITES = [
     defaultPostingFrequency: 0,
   },
   {
+    name: "Xing",
+    url: "https://www.xing.com/en",
+    isRequired: true,
+    defaultIdealDurationMinutes: 15,
+    defaultIdealDurationMinutesForPosting: 0,
+    defaultPostingFrequency: 0,
+  },
+  {
     name: "DoYouBuzz",
     url: "https://www.doyoubuzz.com/us",
     isRequired: true,
@@ -517,6 +605,14 @@ export const DEFAULT_ADDITIONAL_SITES = [
     url: "https://infogram.com/",
     isRequired: true,
     defaultIdealDurationMinutes: 18,
+    defaultIdealDurationMinutesForPosting: 0,
+    defaultPostingFrequency: 0,
+  },
+  {
+    name: "Wellfound",
+    url: "https://wellfound.com/",
+    isRequired: true,
+    defaultIdealDurationMinutes: 15,
     defaultIdealDurationMinutesForPosting: 0,
     defaultPostingFrequency: 0,
   },
