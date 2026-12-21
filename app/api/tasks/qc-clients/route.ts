@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { compareQCClients } from "@/lib/qc-clients";
 import prisma from "@/lib/prisma";
 import { tasksWithoutRemovedAssets } from "@/lib/template-site-assets";
 
@@ -41,6 +42,7 @@ export async function GET(req: Request) {
         status: true,
         dueDate: true,
         createdAt: true,
+        completedAt: true,
         updatedAt: true,
         assignment: { select: { clientId: true } },
       },
@@ -49,6 +51,7 @@ export async function GET(req: Request) {
       status: string;
       dueDate: Date | null;
       createdAt: Date;
+      completedAt: Date | null;
       updatedAt: Date;
       assignment: { clientId: string | null } | null;
     }>;
@@ -88,6 +91,7 @@ export async function GET(req: Request) {
         overdue: number;
         qcApproved: number;
         latestTaskDate: Date | null;
+        latestArrival: number;
       }
     >();
 
@@ -101,6 +105,7 @@ export async function GET(req: Request) {
         overdue: 0,
         qcApproved: 0,
         latestTaskDate: null,
+        latestArrival: 0,
       });
     }
 
@@ -119,7 +124,16 @@ export async function GET(req: Request) {
         stats.latestTaskDate = rowDate;
       }
 
-      switch (normalizeStatus(row.status)) {
+      // The date filter still uses the due date. Queue order follows incoming work.
+      const status = normalizeStatus(row.status);
+      if (status !== "qc_approved" && status !== "cancelled") {
+        const arrival = status === "completed"
+          ? row.completedAt ?? row.updatedAt
+          : row.createdAt;
+        stats.latestArrival = Math.max(stats.latestArrival, arrival.getTime());
+      }
+
+      switch (status) {
         case "completed":
           stats.completed += 1;
           break;
@@ -137,7 +151,6 @@ export async function GET(req: Request) {
           break;
       }
 
-      const status = normalizeStatus(row.status);
       if (
         row.dueDate &&
         row.dueDate.getTime() < now &&
@@ -157,6 +170,7 @@ export async function GET(req: Request) {
         overdue: 0,
         qcApproved: 0,
         latestTaskDate: null,
+        latestArrival: 0,
       };
 
       return {
@@ -169,6 +183,7 @@ export async function GET(req: Request) {
       };
     });
 
+    allClients.sort(compareQCClients);
     const total = allClients.length;
     const totalPages = pageSize ? Math.max(1, Math.ceil(total / pageSize)) : 1;
     const pagedClients = pageSize

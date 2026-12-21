@@ -1,7 +1,9 @@
 //app/[role]/qc/qc-clients/page.tsx
 "use client";
 
-import { useDeferredValue, useMemo, useState } from "react";
+import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
+import { isClientCompleted } from "@/lib/qc-clients";
+import { ClientPagination } from "@/components/client-pagination";
 import useSWR from "swr";
 import Link from "next/link";
 import { useUserSession } from "@/lib/hooks/use-user-session";
@@ -118,10 +120,6 @@ function parseClientDate(value?: string | null) {
   return Number.isNaN(parsed.getTime()) ? null : parsed;
 }
 
-function isClientCompleted(stats: ClientStats) {
-  return stats.totalTasks > 0 && stats.qcApproved >= stats.totalTasks;
-}
-
 function matchesDateFilter(
   stats: ClientStats,
   filter: DateFilter,
@@ -198,6 +196,15 @@ export default function QCClientsPage() {
   const [customStartDate, setCustomStartDate] = useState("");
   const [customEndDate, setCustomEndDate] = useState("");
   const [viewMode, setViewMode] = useState<"card" | "list">("card");
+
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(12);
+  const resultsTop = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    setPage(1);
+  }, [qcId, deferredQuery, statusFilter, dateFilter, progressFilter, qcFilter,
+      sortBy, customStartDate, customEndDate]);
 
   const qcClientsUrl = useMemo(() => {
     const params = new URLSearchParams();
@@ -294,20 +301,12 @@ export default function QCClientsPage() {
       });
     }
 
+    // Filtering preserves the API's newest-first order.
+    if (sortBy === "newest_first") return list;
     const out = [...list];
     out.sort((a, b) => {
-      if (sortBy === "newest_first") {
-        const aCompleted = isClientCompleted(a);
-        const bCompleted = isClientCompleted(b);
-        if (aCompleted !== bCompleted) return aCompleted ? 1 : -1;
-
-        const aTime = parseClientDate(a.latestTaskDate)?.getTime() ?? 0;
-        const bTime = parseClientDate(b.latestTaskDate)?.getTime() ?? 0;
-        if (aTime !== bTime) return bTime - aTime;
-
-        return a.client.name.localeCompare(b.client.name);
-      }
-
+      const group = Number(isClientCompleted(a)) - Number(isClientCompleted(b));
+      if (group) return group;
       if (sortBy === "name_asc")
         return a.client.name.localeCompare(b.client.name);
       if (sortBy === "tasks_desc") return b.totalTasks - a.totalTasks;
@@ -329,14 +328,25 @@ export default function QCClientsPage() {
     sortBy,
   ]);
 
+  const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
+  const currentPage = Math.min(page, totalPages);
+  const offset = (currentPage - 1) * pageSize;
+  const pageRows = filtered.slice(offset, offset + pageSize);
+  const changePage = (next: number) => {
+    setPage(next);
+    resultsTop.current?.scrollIntoView({ block: "start" });
+  };
+
   const isLoading = sessionLoading || qcClientsSWR.isLoading;
   const hasError = !!qcClientsSWR.error;
 
   const refreshAll = () => {
+    setPage(1);
     qcClientsSWR.mutate();
   };
 
   const clearAll = () => {
+    setPage(1);
     setQuery("");
     setStatusFilter("all");
     setDateFilter("all");
@@ -423,11 +433,11 @@ export default function QCClientsPage() {
               <Badge variant="outline" className="bg-white/70 rounded-xl dark:bg-card/70">
                 Showing{" "}
                 <span className="mx-1 font-bold text-slate-900 dark:text-foreground">
-                  {filtered.length}
+                  {filtered.length ? `${offset + 1}\u2013${offset + pageRows.length}` : 0}
                 </span>
                 of{" "}
                 <span className="ml-1 font-bold text-slate-900 dark:text-foreground">
-                  {statsByClient.length}
+                  {filtered.length}
                 </span>
               </Badge>
             </div>
@@ -589,6 +599,7 @@ export default function QCClientsPage() {
             </div>
           )}
 
+          <div ref={resultsTop} className="scroll-mt-20" />
           {hasError ? (
             <div className="text-center py-12">
               <div className="inline-flex flex-col items-center gap-4">
@@ -625,12 +636,21 @@ export default function QCClientsPage() {
             <EmptyClients onReset={clearAll} />
           ) : viewMode === "card" ? (
             <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-2 xl:grid-cols-3">
-              {filtered.map((s) => (
+              {pageRows.map((s) => (
                 <ClientCard key={s.client.id} stats={s} />
               ))}
             </div>
           ) : (
-            <ClientsTable rows={filtered} />
+            <ClientsTable rows={pageRows} />
+          )}
+          {!hasError && !isLoading && filtered.length > 0 && (
+            <ClientPagination
+              currentPage={currentPage}
+              totalPages={totalPages}
+              pageSize={pageSize}
+              changePage={changePage}
+              onPageSizeChange={setPageSize}
+            />
           )}
         </CardContent>
       </Card>

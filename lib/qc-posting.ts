@@ -42,8 +42,7 @@ export async function reviewAccess() {
   return { id: actor.id, scope, independentReview: role !== "data_entry" };
 }
 
-/** Shared by approval and the explicit QC trigger. No internal HTTP, cookies
- * forwarded to request origins, or client-provided identity/assignment IDs. */
+/** Only the explicit per-asset generation action should call this. */
 export async function triggerReviewedAsset(taskId: string, startDate?: string) {
   const actor = await reviewAccess();
   if (!actor.independentReview) throw new PostingError("QC posting access denied", 403);

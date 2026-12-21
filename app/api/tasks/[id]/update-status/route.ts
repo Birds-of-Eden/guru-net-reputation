@@ -4,20 +4,7 @@ import prisma from "@/lib/prisma";
 import { TEMPLATE_ASSET_REMOVED_FIELD } from "@/lib/template-site-assets";
 import { TaskStatus } from "@prisma/client";
 
-/**
- * 🎯 Update Task Status with Auto-Triggers
- * 
- * Special behavior:
- * - When QC task status → completed: Auto-trigger posting task generation
- * 
- * PATCH /api/tasks/{taskId}/update-status
- * Body: { 
- *   status: TaskStatus,
- *   actorId?: string,
- *   notes?: string,
- *   autoTriggerPosting?: boolean (default: true for QC tasks)
- * }
- */
+// Status changes never schedule posting tasks, including requests from older clients.
 export async function PATCH(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
@@ -30,12 +17,10 @@ export async function PATCH(
       status,
       actorId,
       notes,
-      autoTriggerPosting = true,
     } = body as {
       status: TaskStatus;
       actorId?: string;
       notes?: string;
-      autoTriggerPosting?: boolean;
     };
 
     if (!status) {
@@ -76,13 +61,11 @@ export async function PATCH(
       }
 
       const oldStatus = currentTask.status;
-      
-      // Check if this is a QC task being completed
-      const isQcTask = 
+
+      // Retain the QC flag for the activity log.
+      const isQcTask =
         currentTask.category?.name?.toLowerCase().includes("qc") ||
         currentTask.category?.name?.toLowerCase().includes("quality");
-      
-      const isCompleting = oldStatus !== TaskStatus.completed && status === TaskStatus.completed;
 
       // 2) Update task status
       const updatedTask = await tx.task.update({
@@ -130,54 +113,8 @@ export async function PATCH(
           to: status,
         },
         isQcTask,
-        isCompleting,
       };
     });
-
-    // 4) Auto-trigger posting task generation if conditions met
-    let postingResult: any = null;
-    let postingTriggered = false;
-    
-    if (result.isQcTask && result.isCompleting && autoTriggerPosting) {
-      try {
-        // Trigger posting task generation
-        const response = await fetch(
-          `${request.nextUrl.origin}/api/tasks/${taskId}/trigger-posting`,
-          {
-            method: "POST",
-            headers: {
-              "Content-Type": "application/json",
-              "x-user-id": actorId || "",
-              "x-actor-id": actorId || "",
-            },
-            body: JSON.stringify({
-              actorId,
-              forceOverride: false,
-            }),
-          }
-        );
-
-        if (response.ok) {
-          postingResult = await response.json();
-          postingTriggered = true;
-          console.log(
-            `✅ Auto-triggered posting for QC task ${taskId}:`,
-            postingResult.postingTasks?.length || 0,
-            "tasks created"
-          );
-        } else {
-          const errorData = await response.json();
-          console.warn(
-            `⚠️ Failed to auto-trigger posting for task ${taskId}:`,
-            errorData.message
-          );
-          // Don't fail the whole request if posting fails
-        }
-      } catch (error) {
-        console.error("Error auto-triggering posting:", error);
-        // Don't fail the whole request if posting fails
-      }
-    }
 
     return NextResponse.json(
       {
@@ -186,8 +123,8 @@ export async function PATCH(
         statusChange: result.statusChange,
         autoTrigger: {
           isQcTask: result.isQcTask,
-          postingTriggered,
-          postingResult: postingTriggered ? postingResult : null,
+          postingTriggered: false,
+          postingResult: null,
         },
       },
       { status: 200 }
@@ -213,10 +150,6 @@ export async function PATCH(
   }
 }
 
-/**
- * GET /api/tasks/{taskId}/update-status
- * Get current task status and preview what auto-triggers would fire
- */
 export async function GET(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
@@ -226,16 +159,7 @@ export async function GET(
   try {
     const task = await prisma.task.findUnique({
       where: { id: taskId },
-      include: {
-        category: true,
-        templateSiteAsset: true,
-        assignment: {
-          include: {
-            client: true,
-            siteAssetSettings: true,
-          },
-        },
-      },
+      select: { id: true, name: true, status: true, category: { select: { name: true } } },
     });
 
     if (!task) {
@@ -249,24 +173,6 @@ export async function GET(
       task.category?.name?.toLowerCase().includes("qc") ||
       task.category?.name?.toLowerCase().includes("quality");
 
-    let postingPreview = null;
-    if (isQcTask && task.templateSiteAssetId) {
-      const assetSetting = task.assignment?.siteAssetSettings?.find(
-        (s) => s.templateSiteAssetId === task.templateSiteAssetId
-      );
-
-      const requiredFrequency =
-        assetSetting?.requiredFrequency ??
-        task.templateSiteAsset?.defaultPostingFrequency ??
-        4;
-
-      postingPreview = {
-        wouldTriggerPosting: task.status !== TaskStatus.completed,
-        postingTasksToCreate: requiredFrequency,
-        clientOverride: !!assetSetting,
-      };
-    }
-
     return NextResponse.json({
       task: {
         id: task.id,
@@ -276,7 +182,7 @@ export async function GET(
       },
       isQcTask,
       autoTriggers: {
-        postingPreview,
+        postingPreview: null,
       },
     });
   } catch (error: any) {

@@ -4,6 +4,7 @@
 
 import {
   useState,
+  useRef,
   useEffect,
   useCallback,
   useMemo,
@@ -11,6 +12,7 @@ import {
   lazy,
   Suspense,
 } from "react";
+import { ClientPagination } from "@/components/client-pagination";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -88,6 +90,7 @@ interface ClientData {
   progress: number;
 
   // Optional agent-scoped fields coming from API:
+  latestOpenTask?: number;
   agentProgress?: number;
   agentTaskCounts?: Partial<TaskCounts>;
 
@@ -150,7 +153,7 @@ function pickProgress(c: ClientData): number {
   if (counts.total > 0) {
     // Consider both completed and qc_approved tasks as completed for progress
     const completedCount = counts.completed + counts.qc_approved;
-    return Math.round((completedCount / counts.total) * 100);
+    return completedCount === counts.total ? 100 : Math.min(99, Math.round((completedCount / counts.total) * 100));
   }
 
   // Fallback to overall progress only if no agent-specific tasks exist
@@ -194,8 +197,9 @@ export default function AgentDashboard({ agentId }: AgentDashboardProps) {
   });
 
   const EXCLUDED_CATEGORIES = ["Social Communication"];
-  const PAGE_SIZE = 24;
-  const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(12);
+  const resultsTop = useRef<HTMLDivElement>(null);
 
   // API Functions
   const fetchClients = useCallback(
@@ -218,7 +222,6 @@ export default function AgentDashboard({ agentId }: AgentDashboardProps) {
 
         const data: ClientData[] = await response.json();
 
-        // as-is: normalize
         const normalized = data.map((client) => {
           const counts = pickCounts(client);
           const progress = pickProgress(client);
@@ -230,6 +233,12 @@ export default function AgentDashboard({ agentId }: AgentDashboardProps) {
           };
         });
 
+        normalized.sort((a, b) =>
+          Number(a.progress === 100) - Number(b.progress === 100) ||
+          (b.latestOpenTask ?? 0) - (a.latestOpenTask ?? 0) ||
+          a.name.localeCompare(b.name) ||
+          a.id.localeCompare(b.id)
+        );
         if (!signal?.aborted) setClients(normalized);
       } catch (err: any) {
         const errorMessage = err.message || "Failed to fetch clients.";
@@ -285,12 +294,15 @@ export default function AgentDashboard({ agentId }: AgentDashboardProps) {
     });
   }, [clients, deferredSearch, progressFilter, statusFilter]);
 
-  const visibleClients = useMemo(
-    () => filteredClients.slice(0, visibleCount),
-    [filteredClients, visibleCount]
-  );
   const filteredCount = filteredClients.length;
-  const hasMore = filteredCount > visibleCount;
+  const totalPages = Math.max(1, Math.ceil(filteredCount / pageSize));
+  const currentPage = Math.min(page, totalPages);
+  const offset = (currentPage - 1) * pageSize;
+  const visibleClients = filteredClients.slice(offset, offset + pageSize);
+  const changePage = (next: number) => {
+    setPage(next);
+    resultsTop.current?.scrollIntoView({ block: "start" });
+  };
 
   // Overall stats (aggregate including new fields)
   const totalStats = useMemo(() => {
@@ -328,17 +340,19 @@ export default function AgentDashboard({ agentId }: AgentDashboardProps) {
       : 0;
 
   useEffect(() => {
-    setVisibleCount(PAGE_SIZE);
-  }, [deferredSearch, progressFilter, statusFilter, clients.length]);
+    setPage(1);
+  }, [deferredSearch, progressFilter, statusFilter, agentId]);
 
-  // Effects
+  // Refresh counts and order after returning from a client.
+  const viewingTasks = Boolean(selectedClient);
   useEffect(() => {
+    if (viewingTasks) return;
     const controller = new AbortController();
     if (agentId) {
       fetchClients(controller.signal);
     }
     return () => controller.abort();
-  }, [agentId, fetchClients]);
+  }, [agentId, fetchClients, viewingTasks]);
 
   useEffect(() => {
     const loadGlobalLock = () => {
@@ -592,6 +606,7 @@ export default function AgentDashboard({ agentId }: AgentDashboardProps) {
                 <Button
                   variant={viewMode === "list" ? "default" : "outline"}
                   size="icon"
+                  aria-label="List view"
                   onClick={() => setViewMode("list")}
                   className={classNames(
                     "h-12 w-12 rounded-xl",
@@ -605,6 +620,7 @@ export default function AgentDashboard({ agentId }: AgentDashboardProps) {
                 <Button
                   variant={viewMode === "card" ? "default" : "outline"}
                   size="icon"
+                  aria-label="Card view"
                   onClick={() => setViewMode("card")}
                   className={classNames(
                     "h-12 w-12 rounded-xl",
@@ -619,7 +635,7 @@ export default function AgentDashboard({ agentId }: AgentDashboardProps) {
             </div>
           </div>
 
-          {/* Clients Display */}
+          <div ref={resultsTop} className="scroll-mt-20" />
           {viewMode === "card" ? (
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-2 xl:grid-cols-3 gap-6">
               {filteredCount === 0 ? (
@@ -767,7 +783,7 @@ export default function AgentDashboard({ agentId }: AgentDashboardProps) {
                         {/* Actions */}
                         <div className="flex items-center justify-between pt-2">
                           <div className="text-xs text-gray-500 dark:text-gray-400">
-                            {counts.completed}/{counts.total} done
+                            {counts.completed + counts.qc_approved}/{counts.total} done
                           </div>
                           <Button
                             size="sm"
@@ -951,43 +967,19 @@ export default function AgentDashboard({ agentId }: AgentDashboardProps) {
             </div>
           )}
 
-          {/* Results Summary */}
           {filteredCount > 0 && (
-            <div className="flex items-center justify-between pt-6 mt-6 border-t border-gray-100 dark:border-gray-800">
-              <p className="text-sm text-gray-600 dark:text-gray-400">
-                Showing{" "}
-                <span className="font-semibold text-gray-900 dark:text-gray-50">
-                  {Math.min(visibleCount, filteredCount)}
-                </span>{" "}
-                of{" "}
-                <span className="font-semibold text-gray-900 dark:text-gray-50">
-                  {filteredCount}
-                </span>{" "}
-                matched clients
+            <>
+              <p className="mt-6 text-sm text-muted-foreground" aria-live="polite">
+                Showing {offset + 1}&ndash;{offset + visibleClients.length} of {filteredCount} matched clients
               </p>
-              <div className="flex items-center gap-2">
-                {hasMore && (
-                  <Button
-                    variant="outline"
-                    onClick={() =>
-                      setVisibleCount((c) =>
-                        Math.min(filteredCount, c + PAGE_SIZE)
-                      )
-                    }
-                  >
-                    Load more
-                  </Button>
-                )}
-                <Button
-                  variant="outline"
-                  onClick={() =>
-                    window.scrollTo({ top: 0, behavior: "smooth" })
-                  }
-                >
-                  Back to top
-                </Button>
-              </div>
-            </div>
+              <ClientPagination
+                currentPage={currentPage}
+                totalPages={totalPages}
+                pageSize={pageSize}
+                changePage={changePage}
+                onPageSizeChange={setPageSize}
+              />
+            </>
           )}
         </CardContent>
       </Card>

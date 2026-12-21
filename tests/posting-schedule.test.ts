@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   calendarPostingDueDate,
+  postingDueDateUTC,
   getPostingFrequency,
   packageMonthOfCycle,
   postingPeriodCount,
@@ -72,4 +73,11 @@ test("distribution groups by date, even when a site's tasks share a due day", ()
   assert.equal(groups.length, 2);
   assert.deepEqual(groups.map((g) => g.cycle), [1, 2]);
   assert.deepEqual(groups[1].tasks.map((t) => t.id).sort(), ["1", "2", "3"]);
+});
+
+test("configured posting dates keep their calendar day in UTC cycle headers", () => {
+  const first = new Date("2027-01-04");
+  assert.equal(postingDueDateUTC(first, 1, 2).toISOString(), "2027-01-04T00:00:00.000Z");
+  assert.equal(postingDueDateUTC(first, 3, 2).toISOString(), "2027-02-03T00:00:00.000Z");
+  assert.equal(postingDueDateUTC(new Date("2027-01-02"), 1, 2).toISOString(), first.toISOString());
 });

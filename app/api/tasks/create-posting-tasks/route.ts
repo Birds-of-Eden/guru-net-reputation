@@ -4,6 +4,7 @@ export const dynamic = "force-dynamic";
 
 import { type NextRequest, NextResponse } from "next/server";
 import type { TaskPriority, TaskStatus } from "@prisma/client";
+import { POST_PREFIX } from "@/lib/data-entry-posting";
 import prisma from "@/lib/prisma";
 import { activeTemplateAssetsWhere } from "@/lib/template-site-assets";
 import { resolveIdealDurationDynamic } from "@/utils/resolve-ideal-duration";
@@ -16,7 +17,7 @@ import {
   loadPostingCycles,
   postingCycleLabel,
   totalPostingCopies,
-  calendarPostingDueDate,
+  postingDueDateUTC,
 } from "@/lib/posting-schedule";
 
 // ---------- Constants ----------
@@ -112,6 +113,37 @@ function baseNameOf(name: string): string {
   return String(name)
     .replace(/\s*-\s*\d+$/i, "")
     .trim();
+}
+
+// Earlier QC approvals linked generated postings to the same asset as the
+// source. They must neither block approval checks nor seed another schedule.
+function splitLinkedTasks<T extends {
+  id: string;
+  name: string;
+  notes: string | null;
+  category: { name: string } | null;
+  templateSiteAsset: { id: number } | null;
+}>(rows: T[]) {
+  const sourceTasks: T[] = [];
+  const generated: T[] = [];
+  for (const row of rows) {
+    const posting = row.id.startsWith(POST_PREFIX) ||
+      row.notes?.startsWith("[AUTO-GENERATED] Posting ") ||
+      row.category?.name === CAT_SOCIAL_ACTIVITY ||
+      row.category?.name === CAT_BLOG_POSTING;
+    (posting ? generated : sourceTasks).push(row);
+  }
+
+  // QC named cycles "Site - 1", while Distribution uses "Site Task -1".
+  // Reserve only the actual cycle numbers for the matching site.
+  const bases = new Map(sourceTasks.map((row) => [row.templateSiteAsset?.id, baseNameOf(row.name)]));
+  const reservedNames = new Set<string>();
+  for (const row of generated) {
+    const base = bases.get(row.templateSiteAsset?.id);
+    const match = row.name.match(/-\s*(\d+)\s*$/);
+    if (base && match) reservedNames.add(`${base} -${Number(match[1])}`);
+  }
+  return { sourceTasks, reservedNames };
 }
 
 // Track the highest existing cycle per (category, baseName) so we can resume
@@ -359,7 +391,7 @@ export async function GET(req: NextRequest) {
         ? { type: { in: allowedTypes as unknown as string[] } }
         : {};
 
-    const sourceTasks = await prisma.task.findMany({
+    const linkedTasks = await prisma.task.findMany({
       where: {
         assignmentId: fallbackAssignment.id,
         templateSiteAsset: {
@@ -371,6 +403,7 @@ export async function GET(req: NextRequest) {
       },
       select: {
         id: true,
+        category: { select: { name: true } },
         name: true,
         status: true,
         priority: true,
@@ -391,6 +424,7 @@ export async function GET(req: NextRequest) {
       },
     });
 
+    const { sourceTasks, reservedNames } = splitLinkedTasks(linkedTasks);
     const templateAssets = fallbackAssignment.templateId
       ? await prisma.templateSiteAsset.findMany({
           where: { ...activeTemplateAssetsWhere, templateId: fallbackAssignment.templateId },
@@ -562,7 +596,7 @@ export async function GET(req: NextRequest) {
       },
       select: { name: true, category: { select: { name: true } } },
     });
-    const skipNameSet = new Set(existingCopies.map((t) => t.name));
+    const skipNameSet = new Set([...reservedNames, ...existingCopies.map((t) => t.name)]);
     const maxCycleMap = buildMaxCycleMap(
       existingCopies,
       new Set(postingCategories)
@@ -750,7 +784,7 @@ export async function POST(req: NextRequest) {
         ? { type: { in: allowedTypes as unknown as string[] } }
         : {};
 
-    const sourceTasks = await prisma.task.findMany({
+    const linkedTasks = await prisma.task.findMany({
       where: {
         assignmentId: fallbackAssignment.id,
         templateSiteAsset: {
@@ -769,6 +803,7 @@ export async function POST(req: NextRequest) {
       },
       select: {
         id: true,
+        category: { select: { name: true } },
         name: true,
         status: true,
         priority: true,
@@ -790,6 +825,7 @@ export async function POST(req: NextRequest) {
       },
     });
 
+    const { sourceTasks, reservedNames } = splitLinkedTasks(linkedTasks);
     const templateAssets = fallbackAssignment.templateId
       ? await prisma.templateSiteAsset.findMany({
           where: { ...activeTemplateAssetsWhere, templateId: fallbackAssignment.templateId },
@@ -939,7 +975,7 @@ export async function POST(req: NextRequest) {
 
     // Expand copies: (per-asset frequency) × (package months)
     type PostingSource = {
-      src: (typeof sourceTasks)[number];
+      src: (typeof augmentedSourceTasks)[number];
       base: string;
       catName: string;
       totalCopies: number;
@@ -949,7 +985,7 @@ export async function POST(req: NextRequest) {
     const postingSources: PostingSource[] = [];
     // Due date of the n-th task, skipping inactive months for alternate cycles
     const dueDateForSource = (item: Pick<PostingSource, "freq" | "cycle">, n: number) =>
-      calendarPostingDueDate(firstCycleDueDate, n, item.freq, item.cycle);
+      postingDueDateUTC(firstCycleDueDate, n, item.freq, item.cycle);
 
     // NEW: Social Activity সিরিজের প্রতিটি base-এর last cycle dueDate ক্যাশ
     const lastCycleDueByBase = new Map<string, Date>();
@@ -995,7 +1031,7 @@ export async function POST(req: NextRequest) {
       select: { name: true, category: { select: { name: true } } },
     });
     const existingNameSet = new Set(existingCopies.map((t) => t.name));
-    const skipNameSet = new Set(existingNameSet);
+    const skipNameSet = new Set([...reservedNames, ...existingNameSet]);
     const maxCycleMap = buildMaxCycleMap(
       existingCopies,
       new Set(postingCategories)

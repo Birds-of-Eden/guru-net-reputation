@@ -240,6 +240,18 @@ export function calendarPostingDueDate(
   return d;
 }
 
+/** The configuration form sends a calendar day. Cycle headers group by UTC day. */
+export function postingDueDateUTC(
+  anchor: Date,
+  cycleNumber: number,
+  freqPerMonth: number,
+  cycle: PostingCycle = EVERY_MONTH
+): Date {
+  const localAnchor = new Date(anchor.getUTCFullYear(), anchor.getUTCMonth(), anchor.getUTCDate());
+  const due = calendarPostingDueDate(localAnchor, cycleNumber, freqPerMonth, cycle);
+  return new Date(Date.UTC(due.getFullYear(), due.getMonth(), due.getDate()));
+}
+
 /** Dropdown options for the template UI. Value format: "interval:offset". */
 export const CYCLE_SELECT_OPTIONS = [
   { value: "1:0", label: "Every month" },

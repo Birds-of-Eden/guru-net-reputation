@@ -172,16 +172,25 @@ export async function GET(
         ...completedAtWhere,
       },
       _count: { _all: true },
+      _max: { createdAt: true, updatedAt: true },
     });
 
+    const latestOpenTask = new Map<string, number>();
     const countsByClient: Record<string, Counts> = {};
     for (const row of grouped) {
       const cid = row.clientId as string;
       const status = row.status as keyof Counts;
       if (!countsByClient[cid]) countsByClient[cid] = { ...EMPTY };
+      countsByClient[cid].total += row._count._all;
+      // Distribution updates pending/reassigned tasks, including older scheduled work.
+      if (!["completed", "qc_approved", "cancelled"].includes(status)) {
+        const incoming = status === "pending" || status === "reassigned"
+          ? row._max.updatedAt
+          : row._max.createdAt;
+        latestOpenTask.set(cid, Math.max(latestOpenTask.get(cid) ?? 0, incoming?.getTime() ?? 0));
+      }
       if (status in countsByClient[cid]) {
         (countsByClient[cid][status] as number) += row._count._all;
-        countsByClient[cid].total += row._count._all;
       }
     }
 
@@ -367,6 +376,7 @@ export async function GET(
 
         // --- UI summaries ---
         progress,
+        latestOpenTask: latestOpenTask.get(c.id) ?? 0,
         taskCounts, // status-wise counts (pending, completed, etc.)
         agentTaskCounts: taskCounts, // alias for existing UI
         priorityCounts, // low/medium/high/urgent

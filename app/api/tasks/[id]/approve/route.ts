@@ -2,7 +2,7 @@
 
 import { type NextRequest, NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
-import { reviewAccess, triggerReviewedAsset } from "@/lib/qc-posting";
+import { reviewAccess } from "@/lib/qc-posting";
 import { PostingError } from "@/lib/data-entry-posting";
 import { TEMPLATE_ASSET_REMOVED_FIELD } from "@/lib/template-site-assets";
 
@@ -98,11 +98,7 @@ export async function PUT(
         id: true,
         name: true,
         assignedToId: true,
-        assignmentId: true,
-        templateSiteAssetId: true,
         templateSiteAsset: { select: { [TEMPLATE_ASSET_REMOVED_FIELD]: true } },
-        assignedTo: { select: { id: true, name: true } },
-        category: { select: { id: true, name: true } },
       },
     });
     if (!existing) {
@@ -195,39 +191,13 @@ export async function PUT(
       });
     }
 
-    // ---- 🚀 Auto-trigger posting task generation for QC tasks ----
-    let postingResult: any = null;
-    let postingTriggered = false;
-
-    // Check if this is a task that should trigger posting
-    // Includes: QC tasks, Asset Creation tasks, etc.
-    const categoryName = existing.category?.name?.toLowerCase() || "";
-    
-    const shouldTriggerPosting = reviewer.independentReview && (
-      categoryName.includes("qc") ||
-      categoryName.includes("quality") ||
-      categoryName.includes("asset creation") ||
-      categoryName.includes("social asset") ||
-      categoryName.includes("web2") ||
-      categoryName.includes("content writing") ||
-      categoryName.includes("graphics"));
-
-    if (shouldTriggerPosting && existing.templateSiteAssetId && existing.assignmentId) {
-      try {
-        postingResult = await triggerReviewedAsset(id);
-        postingTriggered = true;
-      } catch (error) {
-        // Approval is already saved. Report the failed handoff for an authorized retry.
-        console.error("Error auto-triggering posting for task", id, error);
-      }
-    }
-
+    // Approval makes the source eligible. Distribution schedules postings separately.
     return NextResponse.json({
       ...updatedTask,
       autoTrigger: {
-        shouldTriggerPosting,
-        postingTriggered,
-        postingResult: postingTriggered ? postingResult : null,
+        shouldTriggerPosting: false,
+        postingTriggered: false,
+        postingResult: null,
       },
     });
   } catch (error) {

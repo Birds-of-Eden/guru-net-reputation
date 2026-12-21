@@ -632,7 +632,8 @@ export default function TaskList({
 
   return (
     <div className="w-full overflow-x-hidden text-foreground">
-      <Card className="overflow-hidden rounded-xl border border-border/70 bg-card shadow-sm">
+      {/* Keep sticky controls above the list but below portaled task dialogs. */}
+      <Card className="isolate overflow-hidden rounded-xl border border-border/70 bg-card shadow-sm">
         <div className="border-b border-border/70 bg-card">
           <CardHeader className="pb-5">
             <div className="grid grid-cols-1 md:grid-cols-5 gap-6 items-center w-full">
