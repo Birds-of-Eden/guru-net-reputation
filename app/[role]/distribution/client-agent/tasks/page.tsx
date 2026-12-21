@@ -514,7 +514,7 @@ export default function CreatedTasksPage() {
                 >
                   <BackgroundGradient className="flex items-center gap-2 p-4">
                     <ListTodo />
-                    Create Tasks Manually
+                    Create Posting Tasks Manually
                   </BackgroundGradient>
                 </div>
               </div>

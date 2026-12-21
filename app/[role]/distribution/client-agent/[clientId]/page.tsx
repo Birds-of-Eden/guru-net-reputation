@@ -351,6 +351,12 @@ function getUICategoryForTask(t: Task): string {
   const catName = (t as any)?.category?.name as string | undefined;
   const enumType = (t as any)?.templateSiteAsset?.type as string | undefined;
 
+  // Posting category saved by manual/regular posting generation takes priority
+  // over the asset-type bucket used by the Asset Creation workflow.
+  if (catName === "Social Activity" || catName === "Blog Posting") {
+    return catName;
+  }
+
   // Asset Creation (from enum) only when not already classified as posting
   if (["social_site", "web2_site", "other_asset"].includes(enumType ?? "")) {
     return "Asset Creation";

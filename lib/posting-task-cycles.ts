@@ -10,7 +10,8 @@ type CycleGroup = {
 
 const extractCycleInfo = (taskName: string) => {
   // Check if this is a Manual task first
-  const isManualTask = taskName.toLowerCase().startsWith('manual');
+  const isManualTask = taskName.toLowerCase().startsWith('manual') ||
+    /\bTask\s+(January|February|March|April|May|June|July|August|September|October|November|December)$/i.test(taskName);
   
   // Handle various patterns: "Task -1", "manual task -1", "SlideShare Task -55", etc.
   const match = taskName.match(/^(.+?)\s*-\s*(\d+)$/);
@@ -84,10 +85,11 @@ export const groupTasksByCycle = (tasks: Task[]): CycleGroup[] => {
   for (const e of entries) {
     if (!(e.info.cycle > 0 && e.day)) {
       if (e.info.isManual) {
-        const key = `manual_${e.info.cycleLabel || "nocycle"}`;
+        const label = e.day || e.info.cycleLabel;
+        const key = `manual_${label || "nocycle"}`;
         manualGroups[key] ??= {
           cycle: e.info.cycle,
-          label: e.info.cycleLabel,
+          label,
           baseName: e.info.baseName,
           tasks: [],
           isManual: true,
@@ -137,7 +139,15 @@ export const groupTasksByCycle = (tasks: Task[]): CycleGroup[] => {
     return a.cycle - b.cycle;
   });
 
-  // Manual first, then cycles in date order, then anything without a number
-  return [...manual, ...datedGroups, ...undated, ...unnumbered];
+  // Put every dated group (manual or cycle) in chronological order together.
+  // Undated groups remain after dated groups.
+  const datedAndUndated = [...manual, ...datedGroups, ...undated, ...unnumbered];
+  const firstDue = (group: CycleGroup) => {
+    const dates = group.tasks
+      .map((task) => new Date((task as any).dueDate ?? "").getTime())
+      .filter(Number.isFinite);
+    return dates.length ? Math.min(...dates) : Number.POSITIVE_INFINITY;
+  };
+  return datedAndUndated.sort((a, b) => firstDue(a) - firstDue(b));
 };
 

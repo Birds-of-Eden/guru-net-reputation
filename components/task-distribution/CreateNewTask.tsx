@@ -20,10 +20,9 @@ import {
 } from "lucide-react"
 import { type FormEvent, useEffect, useMemo, useState } from "react"
 import { cn } from "@/lib/utils"
-import { formatAssetTypeLabel } from "@/lib/asset-types"
+import { manualPostingType, manualPostingTypes } from "@/lib/manual-posting"
 
 interface ValidationErrors {
-  cycleCount?: string
   dueDate?: string
   siteAssetTypes?: string
 }
@@ -35,18 +34,6 @@ interface CreateNewTaskModalProps {
   clientId: string
 }
 
-const CATEGORY_BY_ASSET: Record<string, string> = {
-  social_site: "Social Activity",
-  web2_site: "Blog Posting",
-  other_asset: "Social Activity",
-};
-
-type AssetTypeOption = {
-  value: string
-  label: string
-  categoryName?: string | null
-}
-
 type SiteAsset = {
   id: number
   name: string
@@ -54,57 +41,43 @@ type SiteAsset = {
   type: string
   eligible: boolean
   postingFrequency?: number
+  qcApproved?: boolean
 }
-
-const FALLBACK_ASSET_TYPES: AssetTypeOption[] = [
-  { value: "social_site", label: "Social Site", categoryName: "Social Activity" },
-  { value: "web2_site", label: "Web2 Site", categoryName: "Blog Posting" },
-  { value: "other_asset", label: "Other Asset", categoryName: "Social Activity" },
-]
 
 export function CreateNewTaskModal({ isOpen, onClose, onSuccess, clientId }: CreateNewTaskModalProps) {
   const [loading, setLoading] = useState(false)
   const [validationErrors, setValidationErrors] = useState<ValidationErrors>({})
-  const [assetTypes, setAssetTypes] = useState<AssetTypeOption[]>(FALLBACK_ASSET_TYPES)
   const [siteAssets, setSiteAssets] = useState<SiteAsset[]>([])
   const [sitesLoading, setSitesLoading] = useState(false)
   const [selectedAssetIds, setSelectedAssetIds] = useState<number[]>([])
   const [expandedTypes, setExpandedTypes] = useState<string[]>([])
+  const [selectedDueDate, setSelectedDueDate] = useState("")
 
   useEffect(() => {
     if (!isOpen) return
-    const fetchAssetTypes = async () => {
-      try {
-        const res = await fetch("/api/asset-types")
-        const data = await res.json()
-        const types: AssetTypeOption[] = Array.isArray(data?.assetTypes)
-          ? data.assetTypes.map((t: any) => ({
-              value: t.slug,
-              label: t.label || formatAssetTypeLabel(t.slug),
-              categoryName: t.categoryName ?? null,
-            }))
-          : []
-        if (types.length) setAssetTypes(types)
-      } catch (error) {
-        console.error("Failed to fetch asset types:", error)
-      }
-    }
+    const controller = new AbortController()
+    setSiteAssets([])
+    setSelectedAssetIds([])
     const fetchSiteAssets = async () => {
       if (!clientId) return
       try {
         setSitesLoading(true)
-        const res = await fetch(`/api/createnewtasks?clientId=${encodeURIComponent(clientId)}`)
+        const res = await fetch(`/api/createnewtasks?clientId=${encodeURIComponent(clientId)}`, { signal: controller.signal })
         const data = await res.json()
-        setSiteAssets(Array.isArray(data?.assets) ? data.assets : [])
+        if (!res.ok) throw new Error(data.message)
+        if (!controller.signal.aborted) {
+          setSiteAssets(Array.isArray(data?.assets) ? data.assets.filter((site: SiteAsset) => manualPostingType(site.type)) : [])
+        }
       } catch (error) {
-        console.error("Failed to fetch site assets:", error)
+        if (controller.signal.aborted) return
+        toast.error("Failed to load posting sites")
         setSiteAssets([])
       } finally {
-        setSitesLoading(false)
+        if (!controller.signal.aborted) setSitesLoading(false)
       }
     }
-    fetchAssetTypes()
     fetchSiteAssets()
+    return () => controller.abort()
   }, [isOpen, clientId])
 
   // Sub-sites grouped by asset type (category)
@@ -119,6 +92,10 @@ export function CreateNewTaskModal({ isOpen, onClose, onSuccess, clientId }: Cre
   }, [siteAssets])
 
   const selectedSet = useMemo(() => new Set(selectedAssetIds), [selectedAssetIds])
+  const eligibleSites = siteAssets.filter((s) => s.eligible && (s.postingFrequency ?? 0) > 0)
+  const selectedEligibleCount = eligibleSites.filter((s) => selectedSet.has(s.id)).length
+  const selectedSocialCount = siteAssets.filter((s) => selectedSet.has(s.id) && manualPostingType(s.type)?.category === "Social Activity").length
+  const selectedBlogCount = siteAssets.filter((s) => selectedSet.has(s.id) && manualPostingType(s.type)?.category === "Blog Posting").length
 
   const eligibleIdsOf = (type: string) =>
     (sitesByType.get(type) ?? []).filter((s) => s.eligible).map((s) => s.id)
@@ -131,16 +108,7 @@ export function CreateNewTaskModal({ isOpen, onClose, onSuccess, clientId }: Cre
 
   const validateForm = (formData: FormData): boolean => {
     const errors: ValidationErrors = {}
-    const cycleCountRaw = formData.get("cycleCount") as string
     const dueDate = formData.get("dueDate") as string
-
-    const cycleCount = parseInt(cycleCountRaw)
-
-    if (!cycleCountRaw?.trim()) {
-      errors.cycleCount = "Number of cycles is required"
-    } else if (isNaN(cycleCount) || cycleCount < 1 || cycleCount > 100) {
-      errors.cycleCount = "Number of cycles must be between 1 and 100"
-    }
 
     if (!dueDate?.trim()) {
       errors.dueDate = "Due date is required"
@@ -175,7 +143,6 @@ export function CreateNewTaskModal({ isOpen, onClose, onSuccess, clientId }: Cre
       return
     }
 
-    const cycleCount = parseInt(formData.get("cycleCount") as string)
     const dueDate = formData.get("dueDate") as string
     const selectedTypes = Array.from(
       new Set(siteAssets.filter((s) => selectedSet.has(s.id)).map((s) => s.type))
@@ -189,7 +156,6 @@ export function CreateNewTaskModal({ isOpen, onClose, onSuccess, clientId }: Cre
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           clientId,
-          cycleCount,
           dueDate,
           siteAssetTypes: selectedTypes,
           templateSiteAssetIds: selectedAssetIds,
@@ -202,12 +168,13 @@ export function CreateNewTaskModal({ isOpen, onClose, onSuccess, clientId }: Cre
         throw new Error(json.message || "Unknown error occurred")
       }
 
-      toast.success("Posting tasks created successfully!", {
-        description: `${json.created} manual posting task(s) created`,
+      toast.success(json.created ? "Posting tasks created" : "Already scheduled", {
+        description: `${json.created} posting task(s) created, ${json.skipped} already scheduled`,
         icon: <CheckCircle className="h-4 w-4" />,
       })
 
       form.reset()
+      setSelectedDueDate("")
       setSelectedAssetIds([])
       setValidationErrors({})
       onSuccess()
@@ -263,6 +230,7 @@ export function CreateNewTaskModal({ isOpen, onClose, onSuccess, clientId }: Cre
   useEffect(() => {
     if (!isOpen) {
       setSelectedAssetIds([])
+      setSelectedDueDate("")
       setExpandedTypes([])
       setValidationErrors({})
     }
@@ -283,7 +251,7 @@ export function CreateNewTaskModal({ isOpen, onClose, onSuccess, clientId }: Cre
               <span className="truncate">Create Posting Tasks Manually</span>
             </SheetTitle>
             <SheetDescription className="text-white/80 pt-1 text-xs sm:text-sm">
-              Social Site &amp; Other Asset -&gt; Social Activity | Web2 Site -&gt; Blog Posting
+              Choose QC-approved sites for a single posting date.
             </SheetDescription>
           </SheetHeader>
         </div>
@@ -300,7 +268,7 @@ export function CreateNewTaskModal({ isOpen, onClose, onSuccess, clientId }: Cre
                 </span>
               </div>
               <span className="text-3xl font-bold text-sky-600 dark:text-sky-400">
-                {selectedAssetIds.length}
+                  {selectedEligibleCount}<span className="text-base font-medium text-muted-foreground"> / {eligibleSites.length}</span>
               </span>
             </div>
           </div>
@@ -323,7 +291,10 @@ export function CreateNewTaskModal({ isOpen, onClose, onSuccess, clientId }: Cre
                     "h-10 pl-3 pr-10",
                     validationErrors.dueDate && "border-destructive"
                   )}
-                  onChange={() => handleInputChange("dueDate")}
+                  onChange={(event) => {
+                    setSelectedDueDate(event.target.value)
+                    handleInputChange("dueDate")
+                  }}
                 />
                 <CalendarDays className="h-4 w-4 text-muted-foreground absolute right-3 top-1/2 -translate-y-1/2" />
               </div>
@@ -331,9 +302,6 @@ export function CreateNewTaskModal({ isOpen, onClose, onSuccess, clientId }: Cre
                 <ErrorText text={validationErrors.dueDate} />
               )}
             </div>
-
-            {/* Hidden input for cycleCount */}
-            <input type="hidden" name="cycleCount" value="1" />
 
             <div>
               <div className="flex flex-wrap gap-2 mb-4">
@@ -367,7 +335,7 @@ export function CreateNewTaskModal({ isOpen, onClose, onSuccess, clientId }: Cre
                 </div>
               ) : (
                 <div className="space-y-2">
-                  {assetTypes.map((type) => {
+                  {manualPostingTypes.map((type) => {
                     const sites = sitesByType.get(type.value) ?? []
                     const eligibleIds = sites.filter((s) => s.eligible).map((s) => s.id)
                     const selectedCount = eligibleIds.filter((id) => selectedSet.has(id)).length
@@ -405,11 +373,11 @@ export function CreateNewTaskModal({ isOpen, onClose, onSuccess, clientId }: Cre
                             <span className="max-w-full truncate" title={type.label}>{type.label}</span>
                             <span
                               className="inline-flex max-w-full items-center gap-1 rounded-full bg-slate-100 dark:bg-gray-700 px-2 py-0.5 text-xs font-semibold text-slate-700 dark:text-slate-200"
-                              title={type.categoryName || CATEGORY_BY_ASSET[type.value] || "Other Task"}
+                              title={type.category}
                             >
                               <ListTodo className="h-3 w-3 shrink-0" />
                               <span className="truncate">
-                                {type.categoryName || CATEGORY_BY_ASSET[type.value] || "Other Task"}
+                                {type.category}
                               </span>
                             </span>
                             <span className="shrink-0 text-xs font-normal text-muted-foreground">
@@ -437,7 +405,7 @@ export function CreateNewTaskModal({ isOpen, onClose, onSuccess, clientId }: Cre
                                 htmlFor={`site-${site.id}`}
                                 className={cn(
                                   "flex items-center gap-3 rounded-lg px-3 py-2 text-sm",
-                                  site.eligible
+                                  site.eligible && (site.postingFrequency ?? 0) > 0
                                     ? "cursor-pointer hover:bg-slate-50 dark:hover:bg-gray-700/50"
                                     : "cursor-not-allowed opacity-50"
                                 )}
@@ -445,7 +413,7 @@ export function CreateNewTaskModal({ isOpen, onClose, onSuccess, clientId }: Cre
                                 <Checkbox
                                   id={`site-${site.id}`}
                                   checked={selectedSet.has(site.id)}
-                                  disabled={!site.eligible}
+                                  disabled={!site.eligible || (site.postingFrequency ?? 0) <= 0}
                                   onCheckedChange={(checked) =>
                                     handleSiteToggle(site.id, checked === true)
                                   }
@@ -465,9 +433,14 @@ export function CreateNewTaskModal({ isOpen, onClose, onSuccess, clientId }: Cre
                                     </span>
                                   )}
                                 </span>
-                                {site.postingFrequency === 0 && (
+                                {(site.postingFrequency ?? 0) <= 0 && (
                                   <span className="shrink-0 rounded-full bg-amber-50 dark:bg-amber-900/30 px-2 py-0.5 text-[11px] font-medium text-amber-700 dark:text-amber-300">
-                                    0 freq
+                                    Posting Disabled — Frequency 0
+                                  </span>
+                                )}
+                                {!site.eligible && (site.postingFrequency ?? 0) > 0 && (
+                                  <span className="shrink-0 rounded-full bg-rose-50 dark:bg-rose-900/30 px-2 py-0.5 text-[11px] font-medium text-rose-700 dark:text-rose-300">
+                                    QC approval required
                                   </span>
                                 )}
                               </label>
@@ -485,6 +458,15 @@ export function CreateNewTaskModal({ isOpen, onClose, onSuccess, clientId }: Cre
                   <ErrorText text={validationErrors.siteAssetTypes} />
                 </div>
               )}
+              <div className="rounded-xl border bg-muted/30 p-3 text-sm space-y-1.5">
+                <div className="font-semibold">Generation Summary</div>
+                <div className="flex justify-between"><span>Selected Due Date</span><span>{selectedDueDate || "Choose a date"}</span></div>
+                <div className="flex justify-between"><span>Eligible Sites</span><span>{eligibleSites.length}</span></div>
+                <div className="flex justify-between"><span>Selected Sites</span><span>{selectedEligibleCount}</span></div>
+                <div className="flex justify-between"><span>Social Activity Tasks</span><span>{selectedSocialCount}</span></div>
+                <div className="flex justify-between"><span>Blog Posting Tasks</span><span>{selectedBlogCount}</span></div>
+                <div className="flex justify-between font-semibold"><span>Total Tasks to Generate</span><span>{selectedEligibleCount}</span></div>
+              </div>
             </div>
           </form>
         </div>
