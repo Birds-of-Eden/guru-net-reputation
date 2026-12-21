@@ -1,4 +1,5 @@
 // app/api/tasks/migration-posting-tasks/route.ts
+import { ClientUnavailable, visibleClient, withClientWork } from "@/lib/client-status";
 import { NextRequest, NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import { activeTemplateAssetsWhere } from "@/lib/template-site-assets";
@@ -247,7 +248,7 @@ export async function POST(req: NextRequest) {
     await prisma.$queryRaw`SELECT 1`;
 
     const client = await prisma.client.findUnique({
-      where: { id: clientId },
+      where: { id: clientId, ...visibleClient },
       select: { id: true, package: { select: { totalMonths: true } } },
     });
     if (!client)
@@ -660,7 +661,7 @@ export async function POST(req: NextRequest) {
 
     console.log(`[MIGRATION-POSTING-DEDUPE] Creating ${payloads.length} new posting tasks`);
 
-    const created = await prisma.$transaction((tx) =>
+    const created = await withClientWork(clientId, (tx) =>
       Promise.all(
         payloads.map((data) =>
           tx.task.create({
@@ -701,6 +702,7 @@ export async function POST(req: NextRequest) {
       { status: 201 }
     );
   } catch (err) {
+    if (err instanceof ClientUnavailable) return err.response();
     return fail("POST.catch", err);
   }
 }

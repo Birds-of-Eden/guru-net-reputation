@@ -1,4 +1,5 @@
 // app/api/dataentryclient/route.ts
+import { visibleClient } from "@/lib/client-status";
 import { NextRequest, NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import { ClientNameError, createNamedClient } from "@/lib/api/clients/name";
@@ -21,7 +22,7 @@ export async function GET(req: Request) {
     // ✅ নতুন: data_entry/agent স্কোপিং → show only clients assigned to this user
     const assignedAgentId = searchParams.get("assignedAgentId") || undefined;
 
-    const where: any = {};
+    const where: any = { AND: visibleClient };
     if (status && status !== "all") where.status = status;
     if (amId) where.amId = amId; // ✅ AM ফিল্টার সার্ভার-সাইডে
     if (assignedAgentId) {

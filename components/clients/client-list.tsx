@@ -10,6 +10,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import type { Client } from "@/types/client";
+import DangerDeleteClientModal from "./DangerDeleteClientModal";
 import { handleDeleteClient } from "./handleDeleteClient";
 import { useUserSession } from "@/lib/hooks/use-user-session";
 import { toast } from "sonner";
@@ -22,7 +23,9 @@ interface ClientListProps {
 export function ClientList({ clients, onViewDetails }: ClientListProps) {
   const router = useRouter();
   const { mutate } = useSWRConfig();
-  const { user } = useUserSession();
+  const { user, hasPerm } = useUserSession();
+  const [target, setTarget] = useState<Client | null>(null);
+  const [deleting, setDeleting] = useState(false);
   const [publishingId, setPublishingId] = useState<string | null>(null);
   const role = String(
     (user as any)?.role?.name ?? (user as any)?.role ?? ""
@@ -172,18 +175,35 @@ export function ClientList({ clients, onViewDetails }: ClientListProps) {
               <Eye className="h-4 w-4" />
             </Button>
 
-            <Button
-              variant="ghost"
-              className="h-9 w-9 rounded-full text-red-600 hover:bg-cyan-50 hover:text-red-500 transition-colors dark:text-red-400 dark:hover:bg-cyan-950/40"
-              onClick={() => handleDeleteClient(client.id)}
-            >
-              <Trash2 className="h-4 w-4" />
-            </Button>
+            {(role === "admin" || hasPerm("client_card_delete")) && (
+              <Button
+                variant="ghost"
+                className="h-9 w-9 rounded-full text-red-600 hover:bg-cyan-50 hover:text-red-500 transition-colors dark:text-red-400 dark:hover:bg-cyan-950/40"
+                aria-label={`Delete ${client.name}`}
+                onClick={() => setTarget(client)}
+              >
+                <Trash2 className="h-4 w-4" />
+              </Button>
+            )}
           </div>
         </div>
           );
         })()
       ))}
+      {target && (
+        <DangerDeleteClientModal
+          open
+          clientName={target.name}
+          isDeleting={deleting}
+          onOpenChange={open => { if (!open) setTarget(null); }}
+          onConfirm={async () => {
+            if (deleting) return;
+            setDeleting(true);
+            if (await handleDeleteClient(target.id, mutate)) setTarget(null);
+            setDeleting(false);
+          }}
+        />
+      )}
     </div>
   );
 }

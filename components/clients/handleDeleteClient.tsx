@@ -1,26 +1,19 @@
-//lint error fixed
 import { toast } from "sonner";
-// import useSWR or your data refetcher if you need to refresh the list
-// import { mutate } from "swr";
-import { mutate } from "swr"; // ✅ add
+import type { ScopedMutator } from "swr";
 
-export async function handleDeleteClient(
-  clientId: string,
-  swrKey: string = "/api/clients" // ✅ add
-): Promise<boolean> {
+export async function handleDeleteClient(clientId: string, mutate: ScopedMutator): Promise<boolean> {
   try {
     const res = await fetch(`/api/clients?id=${encodeURIComponent(clientId)}`, {
       method: "DELETE",
     });
 
     if (!res.ok) {
-      const msg = await res.text();
-      throw new Error(msg || "Failed to delete client");
+      const body = await res.json().catch(() => ({}));
+      throw new Error(body.error || "Failed to delete client");
     }
 
     toast.success("Client deleted successfully");
-    // mutate("/api/clients"); // <-- uncomment if using SWR to refresh list
-    await mutate(swrKey); // ✅ SWR list auto-refresh
+    await mutate(key => typeof key === "string" && (key.startsWith("/api/clients") || key.startsWith("/api/dataentryclient")));
     return true; // ✅
   } catch (err: any) {
     toast.error(err?.message || "Failed to delete client");

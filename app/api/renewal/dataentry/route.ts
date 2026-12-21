@@ -2,6 +2,7 @@
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
+import { ClientUnavailable, visibleClient, withClientWork } from "@/lib/client-status";
 import { type NextRequest, NextResponse } from "next/server";
 import type { TaskPriority, TaskStatus } from "@prisma/client";
 import prisma from "@/lib/prisma";
@@ -258,7 +259,7 @@ async function findLastAgentForClient(clientId: string) {
 
   // account manager
   const client = await prisma.client.findUnique({
-    where: { id: clientId },
+    where: { id: clientId, ...visibleClient },
     select: {
       accountManager: { select: { id: true, name: true, email: true } },
     },
@@ -306,7 +307,7 @@ export async function POST(req: NextRequest) {
     }
 
     const client = await prisma.client.findUnique({
-      where: { id: clientId },
+      where: { id: clientId, ...visibleClient },
       select: { id: true, package: { select: { totalMonths: true } } },
     });
     if (!client)
@@ -340,7 +341,7 @@ export async function POST(req: NextRequest) {
     dueDate.setMonth(dueDate.getMonth() + months);
 
     await prisma.client.update({
-      where: { id: clientId },
+      where: { id: clientId, ...visibleClient },
       data: { renewalDate, dueDate, renewalCount: { increment: 1 } },
       select: { id: true },
     });
@@ -790,9 +791,9 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const created = await prisma.$transaction(
+    const created = await withClientWork(clientId, tx => Promise.all(
       payloads.map((data) =>
-        prisma.task.create({
+        tx.task.create({
           data,
           select: {
             id: true,
@@ -814,7 +815,7 @@ export async function POST(req: NextRequest) {
           },
         })
       )
-    );
+    ));
 
     return NextResponse.json(
       {
@@ -832,6 +833,7 @@ export async function POST(req: NextRequest) {
       { status: 201 }
     );
   } catch (err) {
+    if (err instanceof ClientUnavailable) return err.response();
     return fail("POST.catch", err);
   }
 }

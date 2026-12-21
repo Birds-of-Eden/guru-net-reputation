@@ -1,5 +1,6 @@
 // @ts-nocheck
 // lib/getAuthUser.ts
+import { isDeletedClientAccount } from "@/lib/client-status";
 import { cache } from "react";
 import { auth } from "@/lib/auth";
 import { cookies } from "next/headers";
@@ -38,6 +39,7 @@ export const getAuthUser = cache(async function getAuthUser() {
     }
 
     // টার্গেট ইউজার ফুল ডেটা (রোল + পারমিশনসহ)
+    if (await isDeletedClientAccount(targetId)) return null;
     const dbUser = await getCachedAuthUser(targetId);
     if (!dbUser) return normalUser(baseUser);
 

@@ -1,4 +1,5 @@
 // app/api/assignments/[id]/regenerate-tasks/route.ts
+import { ClientUnavailable, lockClientForWork } from "@/lib/client-status";
 import { NextRequest, NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import { activeTemplateAssets, tasksWithoutRemovedAssets, settingsWithoutRemovedAssets } from "@/lib/template-site-assets";
@@ -70,6 +71,7 @@ export async function POST(
       if (!assignment) {
         throw new Error("ASSIGNMENT_NOT_FOUND");
       }
+      if (assignment.clientId) await lockClientForWork(tx, assignment.clientId);
 
       if (!assignment.template) {
         throw new Error("NO_TEMPLATE_ATTACHED");
@@ -281,6 +283,7 @@ export async function POST(
       { status: 200 }
     );
   } catch (error: any) {
+    if (error instanceof ClientUnavailable) return error.response();
     if (error?.message === "ASSIGNMENT_NOT_FOUND") {
       return NextResponse.json(
         { message: "Assignment not found" },

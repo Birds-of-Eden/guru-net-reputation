@@ -170,8 +170,6 @@ const ClientCardComponent = function ClientCard({
     return { role, segment };
   }, [user]);
 
-  const swrKey = "/api/clients";
-
   // ⚡ OPTIMIZED: Memoize detail URL for prefetching
   const detailUrl = useMemo(() => {
     if (segment === "data_entry") {
@@ -223,7 +221,7 @@ const ClientCardComponent = function ClientCard({
 
   async function handleDelete() {
     setIsDeleting(true);
-    const ok = await handleDeleteClient(client.id, swrKey);
+    const ok = await handleDeleteClient(client.id, mutateCache);
     if (ok) {
       setDeleted(true);
       router.refresh();
@@ -543,7 +541,7 @@ const ClientCardComponent = function ClientCard({
             )}
 
           {!permsLoading &&
-            hasPermissionClient(user?.permissions, "client_card_delete") && (
+            (role === "admin" || hasPermissionClient(user?.permissions, "client_card_delete")) && (
               <Button
                 onClick={() => setOpenDanger(true)}
                 disabled={isDeleting}
@@ -576,7 +574,6 @@ const ClientCardComponent = function ClientCard({
       <DangerDeleteClientModal
         open={openDanger}
         onOpenChange={setOpenDanger}
-        clientId={client.id}
         clientName={client.name}
         isDeleting={isDeleting}
         onConfirm={handleDelete}

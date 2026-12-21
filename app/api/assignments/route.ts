@@ -1,5 +1,6 @@
 // app/api/assignments/route.ts
 
+import { ClientUnavailable, visibleClient, withClientWork } from "@/lib/client-status";
 import { type NextRequest, NextResponse } from "next/server";
 import { TaskStatus, TaskPriority, PeriodType } from "@prisma/client";
 import { randomUUID } from "crypto";
@@ -26,7 +27,7 @@ export async function GET(request: NextRequest) {
       clientId = me.clientId;
     }
 
-    const where: any = {};
+    const where: any = { OR: [{ clientId: null }, { client: visibleClient }] };
     if (clientId) where.clientId = clientId;
     if (status) where.status = status;
 
@@ -188,7 +189,7 @@ export async function POST(request: NextRequest) {
     };
 
     // ---- 1) Create assignment ----
-    const assignment = await prisma.assignment.create({
+    const assignment = await withClientWork(clientId, tx => tx.assignment.create({
       data: {
         id: `assignment_${Date.now()}_${Math.random()
           .toString(36)
@@ -198,7 +199,7 @@ export async function POST(request: NextRequest) {
         status,
         assignedAt: new Date(),
       },
-    });
+    }));
 
     // ---- 2) Ensure categories exist + build id map ----
     await ensureTaskCategories();
@@ -258,7 +259,7 @@ export async function POST(request: NextRequest) {
         }));
 
         if (tasksToCreate.length)
-          await prisma.task.createMany({ data: tasksToCreate });
+          await withClientWork(clientId, tx => tx.task.createMany({ data: tasksToCreate }));
         if (settingsToCreate.length)
           await prisma.assignmentSiteAssetSetting.createMany({
             data: settingsToCreate,
@@ -282,18 +283,18 @@ export async function POST(request: NextRequest) {
 
       // upsert client-team memberships (composite PK)
       if (validAgentIds.length > 0) {
-        await prisma.$transaction(
+        await withClientWork(clientId, tx => Promise.all(
           validAgentIds.map((agentId) =>
-            prisma.clientTeamMember.upsert({
+            tx.clientTeamMember.upsert({
               where: { clientId_agentId: { clientId, agentId } },
               create: { clientId, agentId, assignedDate: new Date() },
               update: { assignedDate: new Date() },
             })
           )
-        );
+        ));
 
         // optional: one "personal" task per agent under this assignment
-        await prisma.task.createMany({
+        await withClientWork(clientId, tx => tx.task.createMany({
           data: validAgentIds.map((agentId) => {
             const agent = agents.find((a) => a.id === agentId);
             const label =
@@ -312,7 +313,7 @@ export async function POST(request: NextRequest) {
               priority: TaskPriority.medium,
             };
           }),
-        });
+        }));
       }
     }
 
@@ -356,6 +357,7 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json(completeAssignment, { status: 201 });
   } catch (error) {
+    if (error instanceof ClientUnavailable) return error.response();
     console.error("Error creating assignment:", error);
     return NextResponse.json(
       {

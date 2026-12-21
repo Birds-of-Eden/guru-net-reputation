@@ -1,3 +1,4 @@
+import { visibleClient } from "@/lib/client-status";
 import { randomUUID } from "crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { PeriodType, TaskPriority, TaskStatus } from "@prisma/client";
@@ -35,7 +36,7 @@ export async function POST(
   try {
     const result = await prisma.$transaction(async (tx) => {
       const client = await tx.client.findUnique({
-        where: { id: clientId },
+        where: { id: clientId, ...visibleClient },
         include: {
           assignments: {
             orderBy: { assignedAt: "desc" },
@@ -82,7 +83,7 @@ export async function POST(
           : null);
 
       const updatedClient = await tx.client.update({
-        where: { id: clientId },
+        where: { id: clientId, ...visibleClient },
         data: {
           status: "active",
           progress: client.progress ?? 0,

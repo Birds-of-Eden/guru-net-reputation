@@ -1,5 +1,6 @@
 // @ts-nocheck
 // app/api/impersonate/start/route.ts
+import { isDeletedClientAccount } from "@/lib/client-status";
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import prisma from "@/lib/prisma";
@@ -74,7 +75,7 @@ export async function POST(req: NextRequest) {
       },
     });
 
-    if (!target) {
+    if (!target || await isDeletedClientAccount(target.id)) {
       return NextResponse.json(
         { error: "Target user not found" },
         { status: 404 }

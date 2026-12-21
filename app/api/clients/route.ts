@@ -1,9 +1,12 @@
 // app/api/clients/route.ts
+import { visibleClient } from "@/lib/client-status";
 import { toDisplayImageUrl } from "@/lib/image-url";
 import { NextRequest, NextResponse } from "next/server";
 import { Prisma } from "@prisma/client";
 import prisma from "@/lib/prisma";
 import { ClientNameError, createNamedClient, updateNamedClient } from "@/lib/api/clients/name";
+import { requireAccess } from "@/lib/api-guard";
+import { realtime } from "@/lib/realtime/server";
 import { getAuthUser } from "@/lib/getAuthUser";
 import { notifyDraftClientCreated } from "@/lib/client-onboarding-notifications";
 import { getRequestOrigin } from "@/lib/request-origin";
@@ -258,7 +261,7 @@ export async function GET(req: Request) {
     // ---------- SINGLE CLIENT ----------
     if (id) {
       const client = await prisma.client.findUnique({
-        where: { id },
+        where: { id, ...visibleClient },
         include: {
           accountManager: { select: { id: true, name: true, email: true } },
           assignments: {
@@ -301,6 +304,7 @@ export async function GET(req: Request) {
 
     // ---------- TOTAL COUNT ----------
     const whereClause: any = {
+      AND: visibleClient,
       packageId,
       // AM filtering: if user is AM, only show their assigned clients
       ...(isAM && userId ? { amId: userId } : {}),
@@ -982,7 +986,7 @@ export async function PUT(req: NextRequest) {
     }
 
     const existingClient = await prisma.client.findUnique({
-      where: { id },
+      where: { id, ...visibleClient },
       select: { id: true },
     });
 
@@ -1141,106 +1145,35 @@ export async function PUT(req: NextRequest) {
 
 // ============ DELETE /api/clients?id=CLIENT_ID ============
 export async function DELETE(req: NextRequest) {
+  const actor = await requireAccess({ permissions: ["client_card_delete"] });
+  if (actor instanceof NextResponse) return actor;
+
+  const id = req.nextUrl.searchParams.get("id") || (await req.json().catch(() => null))?.id;
+  if (typeof id !== "string" || !id.trim()) {
+    return NextResponse.json({ error: "Missing client id" }, { status: 400 });
+  }
+
   try {
-    const { searchParams } = new URL(req.url);
-    let id = searchParams.get("id") ?? "";
-
-    if (!id) {
-      try {
-        const body = await req.json();
-        id = body?.id || "";
-      } catch {
-        /* ignore body parse errors */
-      }
-    }
-
-    if (!id) {
-      return NextResponse.json({ error: "Missing client id" }, { status: 400 });
-    }
-
-    const existingClient = await prisma.client.findUnique({
-      where: { id },
+    const accounts = await prisma.user.findMany({
+      where: { clientId: id, OR: [
+        { role: { name: { in: ["client", "user"], mode: "insensitive" } } },
+        { roleId: null },
+      ] },
       select: { id: true },
     });
-
-    if (!existingClient) {
-      return NextResponse.json(
-        { error: "Client not found or already deleted" },
-        { status: 404 },
-      );
+    // The shared Prisma write hook audits this status change.
+    const result = await prisma.client.updateMany({
+      where: { id, ...visibleClient },
+      data: { status: "deleted" },
+    });
+    if (!result.count) {
+      return NextResponse.json({ error: "Client not found or already deleted" }, { status: 404 });
     }
 
-    await prisma.$transaction(async (tx) => {
-      const assignments = await tx.assignment.findMany({
-        where: { clientId: id },
-        select: { id: true },
-      });
-      const assignmentIds = assignments.map((a) => a.id);
-
-      const directTasks = await tx.task.findMany({
-        where: { clientId: id },
-        select: { id: true },
-      });
-      const assignmentTasks =
-        assignmentIds.length > 0
-          ? await tx.task.findMany({
-              where: { assignmentId: { in: assignmentIds } },
-              select: { id: true },
-            })
-          : [];
-
-      const allTaskIds = Array.from(
-        new Set([...directTasks, ...assignmentTasks].map((t) => t.id)),
-      );
-
-      if (allTaskIds.length) {
-        await tx.comment.deleteMany({ where: { taskId: { in: allTaskIds } } });
-        await tx.report.deleteMany({ where: { taskId: { in: allTaskIds } } });
-        await tx.notification.deleteMany({
-          where: { taskId: { in: allTaskIds } },
-        });
-      }
-
-      if (allTaskIds.length) {
-        await tx.task.deleteMany({ where: { id: { in: allTaskIds } } });
-      }
-
-      if (assignmentIds.length) {
-        await tx.assignmentSiteAssetSetting.deleteMany({
-          where: { assignmentId: { in: assignmentIds } },
-        });
-        await tx.assignment.deleteMany({
-          where: { id: { in: assignmentIds } },
-        });
-      }
-
-      await tx.clientTeamMember.deleteMany({ where: { clientId: id } });
-
-      await tx.client.delete({ where: { id } });
-    });
-
-    return NextResponse.json({ ok: true }, { status: 200 });
+    await realtime.toUsers(accounts.map(account => account.id), "client:deleted");
+    return NextResponse.json({ ok: true });
   } catch (error) {
     console.error("Error in DELETE /api/clients:", error);
-
-    if (error instanceof Error) {
-      if (error.message.includes("Record to delete does not exist")) {
-        return NextResponse.json(
-          { error: "Client not found or already deleted" },
-          { status: 404 },
-        );
-      }
-      if (error.message.includes("Foreign key constraint")) {
-        return NextResponse.json(
-          { error: "Cannot delete client with existing dependencies" },
-          { status: 409 },
-        );
-      }
-    }
-
-    return NextResponse.json(
-      { error: error instanceof Error ? error.message : "Unknown error" },
-      { status: 500 },
-    );
+    return NextResponse.json({ error: "Failed to delete client" }, { status: 500 });
   }
 }

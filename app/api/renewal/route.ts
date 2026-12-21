@@ -4,6 +4,7 @@
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
+import { ClientUnavailable, visibleClient, withClientWork } from "@/lib/client-status";
 import { type NextRequest, NextResponse } from "next/server";
 import type { TaskPriority, TaskStatus } from "@prisma/client";
 import prisma from "@/lib/prisma";
@@ -211,7 +212,7 @@ export async function POST(req: NextRequest) {
     try { await prisma.$queryRaw`SELECT 1`; } catch (e) { return fail("POST.db-preflight", e); }
 
     const client = await prisma.client.findUnique({
-      where: { id: clientId },
+      where: { id: clientId, ...visibleClient },
       select: {
         id: true,
         package: { select: { totalMonths: true } },
@@ -231,7 +232,7 @@ export async function POST(req: NextRequest) {
 
     // Persist renewalDate, dueDate, renewalCount++ now (before creating tasks)
     await prisma.client.update({
-      where: { id: clientId },
+      where: { id: clientId, ...visibleClient },
       data: {
         renewalDate,
         dueDate,
@@ -514,7 +515,7 @@ export async function POST(req: NextRequest) {
       }, { status: 200 });
     }
 
-    const created = await prisma.$transaction((tx) => Promise.all(payloads.map((data) => tx.task.create({
+    const created = await withClientWork(clientId, (tx) => Promise.all(payloads.map((data) => tx.task.create({
       data,
       select: {
         id: true,
@@ -545,6 +546,7 @@ export async function POST(req: NextRequest) {
       runtime: "nodejs",
     }, { status: 201 });
   } catch (err) {
+    if (err instanceof ClientUnavailable) return err.response();
     return fail("POST.catch", err);
   }
 }

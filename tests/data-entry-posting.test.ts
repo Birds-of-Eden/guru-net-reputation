@@ -118,6 +118,7 @@ function fixture() {
       try {
         return await run({
           async $queryRaw(query: TemplateStringsArray, key: string) {
+            if (query.join("").includes("FOR SHARE")) return [{ id: key }];
             assert.match(query.join(""), /pg_advisory_xact_lock/);
             assert.equal(key, "data-entry:client");
             const previous = tail;

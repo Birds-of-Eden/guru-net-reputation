@@ -186,12 +186,20 @@ export function createRealtimeHub(authorize: Authorizer): RealtimeHub {
 
   return {
     trigger(chs, event, data) {
-      for (const ch of Array.isArray(chs) ? chs : [chs]) broadcast(ch, event, data);
+      for (const ch of Array.isArray(chs) ? chs : [chs]) {
+        broadcast(ch, event, data);
+        if (event === "client:deleted" && ch.startsWith("user-")) {
+          for (const client of channels.get(ch) ?? []) client.close(1008, "Client deleted");
+        }
+      }
     },
-    handleUpgrade(req, socket, head) {
+    async handleUpgrade(req, socket, head) {
       const url = new URL(req.url || "/", "http://localhost");
       const user = verifyRealtimeToken(url.searchParams.get("token"));
-      if (!user) {
+      const blocked = user && await import("../client-status")
+        .then(({ isDeletedClientAccount }) => isDeletedClientAccount(user.id))
+        .catch(() => true);
+      if (!user || blocked) {
         socket.write("HTTP/1.1 401 Unauthorized\r\nConnection: close\r\n\r\n");
         socket.destroy();
         return;

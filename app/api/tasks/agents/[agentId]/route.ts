@@ -41,9 +41,10 @@ export async function GET(
     const tasks = await prisma.task.findMany({
       where: { assignedToId: agentId, ...tasksWithoutRemovedAssets },
       include: {
+        client: { select: { id: true, name: true, status: true } },
         assignment: {
           include: {
-            client: { select: { id: true, name: true, avatar: true } },
+            client: { select: { id: true, name: true, avatar: true, status: true } },
             template: { select: { id: true, name: true } },
           },
         },

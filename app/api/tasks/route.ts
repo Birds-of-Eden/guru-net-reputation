@@ -1,5 +1,6 @@
 // app/api/tasks/route.ts
 
+import { visibleClient } from "@/lib/client-status";
 import { NextResponse } from "next/server";
 import { startOfDay, endOfDay } from "date-fns";
 import prisma from "@/lib/prisma";
@@ -182,7 +183,7 @@ export async function GET(req: Request) {
         qcTotalScore: true,
         qcReview: true,
         taskCompletionJson: true,
-        client: { select: { id: true, name: true, packageId: true } },
+        client: { where: visibleClient, select: { id: true, name: true, packageId: true } },
         category: { select: { id: true, name: true } },
         assignedTo: { select: { id: true, name: true, email: true } },
       },

@@ -243,7 +243,9 @@ export default function SocialCommunicationTasksPage() {
 
         // hard-filter to Social Communication
         // ✅ NEW:
-        const rawList: any[] = (payload?.tasks ?? payload ?? []) as any[];
+        const rawList: any[] = (payload?.tasks ?? payload ?? []).filter(
+          (t: any) => t.client?.status !== "deleted" && t.assignment?.client?.status !== "deleted"
+        );
 
         // normalize: bring assignment.client up to task.client (so UI's t.client?.name works)
         const normalizedFromAPI: Task[] = rawList.map((t: any) => {

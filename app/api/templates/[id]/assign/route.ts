@@ -1,5 +1,6 @@
 // File: app/api/templates/[id]/assign/route.ts
 
+import { ClientUnavailable, withClientWork } from "@/lib/client-status";
 import { NextRequest, NextResponse } from "next/server";
 import { TaskPriority, TaskStatus } from "@prisma/client";
 import { randomUUID } from "crypto";
@@ -31,26 +32,26 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       );
     }
 
-    // 1. ✅ Create TemplateTeamMembers
-    await prisma.templateTeamMember.createMany({
-      data: teamMembers.map((m: any) => ({
-        templateId,
-        agentId: m.agentId,
-        role: m.role,
-        teamId: m.teamId || null,
-        assignedDate: new Date(),
-      })),
-      skipDuplicates: true,
-    });
+    const assignment = await withClientWork(clientId, async tx => {
+      await tx.templateTeamMember.createMany({
+        data: teamMembers.map((m: any) => ({
+          templateId,
+          agentId: m.agentId,
+          role: m.role,
+          teamId: m.teamId || null,
+          assignedDate: new Date(),
+        })),
+        skipDuplicates: true,
+      });
 
-    // 2. ✅ Create Assignment
-    const assignment = await prisma.assignment.create({
-      data: {
-        id: randomUUID(),
-        templateId,
-        clientId,
-        status: "active",
-      },
+      return tx.assignment.create({
+        data: {
+          id: randomUUID(),
+          templateId,
+          clientId,
+          status: "active",
+        },
+      });
     });
 
     // 3. ✅ Generate Tasks for each team member × asset
@@ -75,10 +76,11 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       }
     }
 
-    await prisma.task.createMany({ data: tasks });
+    await withClientWork(clientId, tx => tx.task.createMany({ data: tasks }));
 
     return NextResponse.json({ assignmentId: assignment.id, taskCount: tasks.length }, { status: 201 });
   } catch (err) {
+    if (err instanceof ClientUnavailable) return err.response();
     console.error("Assign Template Error:", err);
     return NextResponse.json({ message: "Failed to assign template" }, { status: 500 });
   }

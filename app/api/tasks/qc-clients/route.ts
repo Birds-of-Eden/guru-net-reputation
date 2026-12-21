@@ -1,3 +1,4 @@
+import { visibleClient } from "@/lib/client-status";
 import { NextResponse } from "next/server";
 import { compareQCClients } from "@/lib/qc-clients";
 import prisma from "@/lib/prisma";
@@ -75,7 +76,7 @@ export async function GET(req: Request) {
     }
 
     const clients = await prisma.client.findMany({
-      where: { id: { in: clientIds } },
+      where: { ...visibleClient, id: { in: clientIds } },
       select: { id: true, name: true, company: true },
       orderBy: { name: "asc" },
     });

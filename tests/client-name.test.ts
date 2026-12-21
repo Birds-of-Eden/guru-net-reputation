@@ -13,7 +13,7 @@ function stub(path: string, exports: unknown) {
   loadRoute.cache[id] = { id, filename: id, loaded: true, exports } as NodeModule;
 }
 
-type Row = { id: string; name: string; company?: string; socialMedia?: unknown };
+type Row = { id: string; status?: string; name: string; company?: string; socialMedia?: unknown };
 const rows = new Map<string, Row>();
 const locks = new Map<string, Promise<void>>();
 let sequence = 0;
@@ -34,12 +34,20 @@ const client = {
     Object.assign(row, Object.fromEntries(Object.entries(data).filter(([, v]) => v !== undefined)));
     return row;
   },
-  updateMany: async () => ({ count: 1 }),
-  delete: ({ where }: { where: { id: string } }) => rows.delete(where.id),
+  updateMany: async ({ where, data }: Prisma.ClientUpdateManyArgs) => {
+    const row = rows.get(String(where?.id));
+    if (!row || row.status === "deleted") return { count: 0 };
+    if (data.status) {
+      assert.deepEqual(data, { status: "deleted" });
+      row.status = "deleted";
+    }
+    return { count: 1 };
+  },
 };
 
 const db = {
   client,
+  user: { findMany: async () => [] },
   async $queryRaw(parts: TemplateStringsArray, ...args: Prisma.Sql["values"]) {
     const { text, values } = Prisma.sql(parts, ...args);
     assert.match(text, /lower\(btrim\(regexp_replace/);
@@ -102,7 +110,7 @@ const db = {
 };
 
 stub("../lib/prisma", db);
-stub("../lib/getAuthUser", { getAuthUser: async () => ({ role: "admin" }) });
+stub("../lib/getAuthUser", { getAuthUser: async () => ({ id: "admin", role: "admin" }) });
 stub("../lib/client-onboarding-notifications", { notifyDraftClientCreated: () => {} });
 const main = loadRoute("../app/api/clients/route") as typeof import("../app/api/clients/route");
 const details = loadRoute("../app/api/clients/[id]/route") as typeof import("../app/api/clients/[id]/route");
@@ -237,9 +245,11 @@ test("concurrent creates, renames and mixed requests have one winner per name", 
   await conflict(mixed.find(r => !r.ok)!);
 });
 
-test("hard delete releases the name, inactive clients still reserve it", async () => {
+test("soft delete retains the client and reserves its name", async () => {
   const { id } = await (await create("Reserved", entry.POST, { status: "inactive" })).json();
   await conflict(await create("reserved", tasks.POST));
   assert.equal((await main.DELETE(request("DELETE", {}, id))).status, 200);
-  assert.equal((await create("RESERVED", tasks.POST)).status, 201);
+  assert.equal(rows.get(id)?.status, "deleted");
+  assert.equal((await main.DELETE(request("DELETE", {}, id))).status, 404);
+  await conflict(await create("RESERVED", tasks.POST));
 });

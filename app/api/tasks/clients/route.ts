@@ -1,5 +1,6 @@
 // app/api/tasks/clients/route.ts
 
+import { visibleClient } from "@/lib/client-status";
 import { type NextRequest, NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import { ClientNameError, createNamedClient } from "@/lib/api/clients/name";
@@ -22,6 +23,7 @@ export async function GET(req: Request) {
   // OPTIMIZATION (Prisma select projection): fetch only lightweight client fields + package name.
   const clients = await prisma.client.findMany({
     where: {
+      ...visibleClient,
       packageId: packageId || undefined,
     },
     select: {

@@ -1,4 +1,5 @@
 // app/api/clients/[id]/route.ts
+import { ClientUnavailable, visibleClient, withClientWork } from "@/lib/client-status";
 import { toDisplayImageUrl } from "@/lib/image-url";
 import { attachQcReviewers } from "@/lib/task-completion";
 import { NextRequest, NextResponse } from "next/server";
@@ -120,7 +121,7 @@ async function recalcAndStoreClientProgress(clientId: string) {
   const { progress, taskCounts } = await computeClientProgress(clientId);
   // Use updateMany to avoid throwing P2025 if the client does not exist.
   const result = await prisma.client.updateMany({
-    where: { id: clientId },
+    where: { id: clientId, ...visibleClient },
     data: { progress },
   });
   if (result.count === 0) {
@@ -295,7 +296,7 @@ export async function GET(
   try {
     const [client, fresh] = await Promise.all([
       prisma.client.findUnique({
-        where: { id },
+        where: { id, ...visibleClient },
         select: buildClientSelect(isDistributionView),
       }),
       isDistributionView
@@ -731,7 +732,7 @@ export async function POST(
 
     // validate
     const clientRow = await prisma.client.findUnique({
-      where: { id: clientId },
+      where: { id: clientId, ...visibleClient },
       select: { id: true, packageId: true },
     });
     if (!clientRow)
@@ -773,7 +774,7 @@ export async function POST(
     // 1) update client → new package; optionally create assignments for all templates
     await prisma.$transaction(async (tx) => {
       await tx.client.update({
-        where: { id: clientId },
+        where: { id: clientId, ...visibleClient },
         data: { packageId: newPackageId },
         select: { id: true },
       });
@@ -840,7 +841,7 @@ export async function POST(
               });
 
           if (!targetAssignment && selectedTemplateId) {
-            targetAssignment = await prisma.assignment.create({
+            targetAssignment = await withClientWork(clientId, tx => tx.assignment.create({
               data: {
                 id: `assignment_${Date.now()}_${Math.random()
                   .toString(36)
@@ -851,7 +852,7 @@ export async function POST(
                 assignedAt: new Date(),
               },
               select: { id: true },
-            });
+            }));
           }
 
           if (targetAssignment) {
@@ -970,17 +971,18 @@ export async function POST(
                 const chunk = 100;
                 for (let i = 0; i < payloads.length; i += chunk) {
                   const slice = payloads.slice(i, i + chunk);
-                  await prisma.$transaction(
+                  await withClientWork(clientId, tx => Promise.all(
                     slice.map((data) =>
-                      prisma.task.create({ data, select: { id: true } }),
+                      tx.task.create({ data, select: { id: true } }),
                     ),
-                  );
+                  ));
                 }
               }
             }
           }
         }
       } catch (e) {
+        if (e instanceof ClientUnavailable) return e.response();
         console.warn("[Migration] Copy done tasks failed:", e);
       }
     }
@@ -1044,10 +1046,10 @@ export async function POST(
             });
 
         if (!targetAssignment && selectedTemplateId) {
-          await prisma.$executeRaw`
+          await withClientWork(clientId, tx => tx.$executeRaw`
             INSERT INTO "Assignment" ("id","templateId","clientId","assignedAt","status")
             VALUES (gen_random_uuid(), ${selectedTemplateId}, ${clientId}, now(), 'active');
-          `;
+          `);
           targetAssignment = await prisma.assignment.findFirst({
             where: { clientId, templateId: selectedTemplateId },
             orderBy: { assignedAt: "desc" },
@@ -1173,7 +1175,7 @@ export async function POST(
                 if (cat) catIdByName.set(nm, cat.id);
               }
 
-              await prisma.$transaction(
+              await withClientWork(clientId, tx => Promise.all(
                 needSeeds.map((assetId) => {
                   const meta = metaById.get(assetId)!;
                   const raw = meta?.name || `Asset ${assetId}`;
@@ -1186,7 +1188,7 @@ export async function POST(
                   const idealDurationMinutes =
                     (meta as any).defaultIdealDurationMinutes ?? 60;
 
-                  return prisma.task.create({
+                  return tx.task.create({
                     data: {
                       id: makeId(),
                       name: finalName,
@@ -1202,7 +1204,7 @@ export async function POST(
                     select: { id: true },
                   });
                 }),
-              );
+              ));
             }
           }
         }
@@ -1242,6 +1244,7 @@ export async function POST(
         // Do NOT attempt posting creation for common assets (dedupe would skip, but we avoid the call).
         createdPostingCommon = 0;
       } catch (e) {
+        if (e instanceof ClientUnavailable) return e.response();
         console.warn("[migration-posting-tasks] flow error:", e);
       }
     }
@@ -1286,7 +1289,7 @@ export async function POST(
           total > 0 ? Math.round((baseCounts.completed / total) * 100) : 0;
 
         await prisma.client.update({
-          where: { id: clientId },
+          where: { id: clientId, ...visibleClient },
           data: { progress },
           select: { id: true },
         });
@@ -1311,7 +1314,7 @@ export async function POST(
 
     // 5) return fresh snapshot
     const upgraded = await prisma.client.findUnique({
-      where: { id: clientId },
+      where: { id: clientId, ...visibleClient },
       include: {
         package: true,
         accountManager: { include: { role: true } },

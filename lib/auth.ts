@@ -1,4 +1,5 @@
 // lib/auth.ts
+import { isDeletedClientAccount } from "@/lib/client-status";
 import NextAuth, { type NextAuthConfig } from "next-auth";
 import Credentials from "next-auth/providers/credentials";
 import Google from "next-auth/providers/google";
@@ -86,6 +87,7 @@ export const authConfig = {
           recordLoginFailure(email);
           return null;
         }
+        if (await isDeletedClientAccount(user.id)) return null;
         loginFailures.delete(email);
 
         await prisma.user.update({
@@ -135,6 +137,7 @@ export const authConfig = {
 
             user.id = newUser.id;
           } else {
+            if (await isDeletedClientAccount(existingUser.id)) return false;
             user.id = existingUser.id;
           }
         } catch (error) {
@@ -155,6 +158,7 @@ export const authConfig = {
       account?: any;
       trigger?: string;
     }) {
+      if (!user && token.sub && await isDeletedClientAccount(token.sub)) return null;
       // On sign-in, enrich token with user role and Google access token
       if (user?.id) {
         token.sub = user.id;

@@ -2,6 +2,7 @@
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
+import { ClientUnavailable, visibleClient, withClientWork } from "@/lib/client-status";
 import { type NextRequest, NextResponse } from "next/server";
 import type { TaskPriority, TaskStatus } from "@prisma/client";
 import { POST_PREFIX } from "@/lib/data-entry-posting";
@@ -307,7 +308,7 @@ export async function GET(req: NextRequest) {
     }
 
     const client = await prisma.client.findUnique({
-      where: { id: clientId },
+      where: { id: clientId, ...visibleClient },
       select: {
         id: true,
         packageId: true,
@@ -701,7 +702,7 @@ export async function POST(req: NextRequest) {
     }
 
     const client = await prisma.client.findUnique({
-      where: { id: clientId },
+      where: { id: clientId, ...visibleClient },
       select: {
         id: true,
         packageId: true,
@@ -1233,10 +1234,10 @@ export async function POST(req: NextRequest) {
     let totalCreated = 0;
 
     for (const batch of batches) {
-      const result = await prisma.task.createMany({
+      const result = await withClientWork(clientId, tx => tx.task.createMany({
         data: batch,
         skipDuplicates: true,
-      });
+      }));
       totalCreated += result.count;
     }
 
@@ -1279,6 +1280,7 @@ export async function POST(req: NextRequest) {
       { status: 201 }
     );
   } catch (err) {
+    if (err instanceof ClientUnavailable) return err.response();
     return fail("POST.catch", err);
   }
 }

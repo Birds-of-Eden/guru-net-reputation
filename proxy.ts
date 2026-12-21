@@ -1,4 +1,5 @@
 // proxy.ts
+import { isDeletedClientAccount } from "@/lib/client-status";
 import { NextRequest, NextResponse } from "next/server";
 import { getToken } from "next-auth/jwt";
 import { verifyImpersonationRole } from "@/lib/impersonation-cookie";
@@ -119,6 +120,11 @@ export async function proxy(req: NextRequest) {
   const impersonationTarget = req.cookies.get("impersonation-target")?.value;
   const impersonationOrigin = req.cookies.get("impersonation-origin")?.value;
 
+  // A previously issued token cannot outlive the linked client's access.
+  const deleted = token?.sub && await isDeletedClientAccount(token.sub).catch(() => null);
+  if (deleted === null) return NextResponse.json({ error: "Unable to verify access" }, { status: 503 });
+  if (deleted && !path.startsWith("/auth")) return deny(req, isApi, "/auth/sign-in");
+
   // ✅ Handle /auth/* routes
   if (path.startsWith("/auth")) {
     const res = NextResponse.next();
@@ -131,7 +137,7 @@ export async function proxy(req: NextRequest) {
     res.headers.set("Expires", "0");
 
     // If already logged in, redirect to appropriate dashboard
-    if (token?.sub) {
+    if (token?.sub && !deleted) {
       const role = token.role ?? "user";
       return NextResponse.redirect(new URL(roleHome(role), req.url));
     }
@@ -172,7 +178,16 @@ export async function proxy(req: NextRequest) {
       impersonationOrigin,
       impersonationTarget
     );
-    if (verifiedRole) role = verifiedRole.toLowerCase() as Role;
+    if (verifiedRole && path !== "/api/impersonate/stop") {
+      if (await isDeletedClientAccount(impersonationTarget)) {
+        const response = deny(req, isApi, roleHome(role));
+        for (const key of ["impersonation-target", "impersonation-origin", "impersonation-role"]) {
+          response.cookies.delete(key);
+        }
+        return response;
+      }
+      role = verifiedRole.toLowerCase() as Role;
+    }
   }
 
   if (isApi) {

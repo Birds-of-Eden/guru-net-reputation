@@ -37,7 +37,7 @@ function writeClients(clients: any[]) {
 
 export async function GET(req: NextRequest) {
   try {
-    const clients = readClients()
+    const clients = readClients().filter((client: any) => client.status !== "deleted")
 
     // Sort by creation date (newest first)
     clients.sort((a: any, b: any) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
@@ -51,6 +51,7 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   try {
     const newClient = await req.json()
+    if (newClient.status === "deleted") return NextResponse.json({ error: "Invalid status" }, { status: 400 })
     const clients = readClients()
 
     // Add timestamps

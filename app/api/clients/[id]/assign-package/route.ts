@@ -1,6 +1,7 @@
 // @ts-nocheck
 // app/api/clients/[clientId]/assign-package/route.ts
 
+import { visibleClient } from "@/lib/client-status";
 import { NextRequest, NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 
@@ -15,7 +16,7 @@ export async function PUT(
     const { packageId } = body;
 
     // Check if client exists
-    const client = await prisma.client.findUnique({ where: { id: clientId } });
+    const client = await prisma.client.findUnique({ where: { id: clientId, ...visibleClient } });
     if (!client) {
       return NextResponse.json({ error: "Client not found" }, { status: 404 });
     }
@@ -28,7 +29,7 @@ export async function PUT(
 
     // Assign package to client
     const updatedClient = await prisma.client.update({
-      where: { id: clientId },
+      where: { id: clientId, ...visibleClient },
       data: { packageId },
       include: { socialLinks: true, package: true },
     });

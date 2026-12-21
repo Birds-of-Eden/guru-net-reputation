@@ -1,6 +1,7 @@
 // ================================
 // FILE: app/api/custom-jobs/route.ts
 // ================================
+import { ClientUnavailable, withClientWork } from "@/lib/client-status";
 import { NextRequest, NextResponse } from "next/server";
 import { PrismaClient, Prisma, TaskPriority, TaskStatus, TaskType } from "@prisma/client";
 import { randomUUID } from "crypto";
@@ -159,7 +160,7 @@ export async function POST(req: NextRequest) {
       });
     }
 
-    const created = await prisma.task.create({
+    const created = await withClientWork(body.clientId, tx => tx.task.create({
       data: {
         id: randomUUID(),
         clientId: body.clientId,
@@ -182,7 +183,7 @@ export async function POST(req: NextRequest) {
         client: { select: { id: true, name: true } },
         assignedTo: { select: { id: true, name: true } },
       },
-    });
+    }));
 
     return NextResponse.json({
       success: true,
@@ -190,6 +191,7 @@ export async function POST(req: NextRequest) {
       data: mapTaskToCustomJob(created),
     });
   } catch (error) {
+    if (error instanceof ClientUnavailable) return error.response();
     console.error("POST /api/custom-jobs error:", error);
     return NextResponse.json(
       { success: false, message: "Failed to create custom job" },

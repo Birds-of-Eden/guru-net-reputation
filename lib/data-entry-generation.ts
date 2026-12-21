@@ -1,3 +1,4 @@
+import { ClientUnavailable, lockClientForWork } from "@/lib/client-status";
 import { NextResponse } from "next/server";
 import { randomUUID } from "node:crypto";
 import type { Prisma, TaskPriority } from "@prisma/client";
@@ -436,6 +437,12 @@ class AssignmentPending extends Error {
 
 export async function lockPostingClient(tx: Tx, clientId: string) {
   await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock(hashtextextended(${"data-entry:" + clientId}, 0))`;
+  try {
+    await lockClientForWork(tx, clientId);
+  } catch (error) {
+    if (error instanceof ClientUnavailable) throw new PostingError("Client not found", 404);
+    throw error;
+  }
 }
 
 // The QC generator owns one linked asset for the full package. It must reserve

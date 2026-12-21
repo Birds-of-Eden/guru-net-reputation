@@ -1,3 +1,6 @@
+import { requireAccess } from "@/lib/api-guard"
+import { writeEventLog } from "@/lib/audit/server"
+import prisma from "@/lib/prisma"
 import { type NextRequest, NextResponse } from "next/server"
 import fs from "fs"
 import path from "path"
@@ -31,7 +34,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
     const clients = readClients()
     const client = clients.find((c: any) => c.id === id)
 
-    if (!client) {
+    if (!client || client.status === "deleted") {
       return NextResponse.json({ error: "Client not found" }, { status: 404 })
     }
 
@@ -46,11 +49,12 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
   try {
     const { id } = await params
     const updatedData = await req.json()
+    if (updatedData.status === "deleted") return NextResponse.json({ error: "Invalid status" }, { status: 400 })
     const clients = readClients()
 
     const clientIndex = clients.findIndex((c: any) => c.id === id)
 
-    if (clientIndex === -1) {
+    if (clientIndex === -1 || clients[clientIndex].status === "deleted") {
       return NextResponse.json({ error: "Client not found" }, { status: 404 })
     }
 
@@ -74,18 +78,23 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
 
 export async function DELETE(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
+    const actor = await requireAccess({ permissions: ["client_card_delete"] })
+    if (actor instanceof NextResponse) return actor
     const { id } = await params
     const clients = readClients()
 
     const clientIndex = clients.findIndex((c: any) => c.id === id)
 
-    if (clientIndex === -1) {
+    if (clientIndex === -1 || clients[clientIndex].status === "deleted") {
       return NextResponse.json({ error: "Client not found" }, { status: 404 })
     }
 
-    // Remove the client
-    clients.splice(clientIndex, 1)
+    clients[clientIndex].status = "deleted"
     writeClients(clients)
+    await writeEventLog(prisma, {
+      entityType: "ExportClient", entityId: id, action: "soft_delete",
+      summary: "Deleted exported client", label: clients[clientIndex].name,
+    })
 
     return NextResponse.json({ success: true })
   } catch (error) {

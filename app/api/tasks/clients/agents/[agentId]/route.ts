@@ -1,4 +1,5 @@
 // app/api/tasks/clients/agents/[agentId]/route.ts
+import { visibleClient } from "@/lib/client-status";
 import { NextResponse, type NextRequest } from "next/server";
 import prisma from "@/lib/prisma"; // shared instance
 import { tasksWithoutRemovedAssets } from "@/lib/template-site-assets";
@@ -147,7 +148,7 @@ export async function GET(
 
     // 2) Fetch basic client info for those ids
     const clients = await prisma.client.findMany({
-      where: { id: { in: clientIds } },
+      where: { ...visibleClient, id: { in: clientIds } },
       select: {
         id: true,
         name: true,

@@ -1,3 +1,4 @@
+import { visibleClient } from "@/lib/client-status";
 import { Prisma } from "@prisma/client";
 import { NextResponse } from "next/server";
 import { DUPLICATE_CLIENT_NAME } from "@/lib/client-name";
@@ -6,13 +7,17 @@ import prisma from "@/lib/prisma";
 type Tx = Parameters<Parameters<typeof prisma.$transaction>[0]>[0];
 
 export class ClientNameError extends Error {
-  constructor(readonly status: 400 | 409) {
-    super(status === 409 ? DUPLICATE_CLIENT_NAME : "Client name is required");
+  constructor(readonly status: 400 | 404 | 409, readonly field = "name") {
+    super(
+      status === 404 ? "Client not found" :
+      field === "status" ? "Invalid client status" :
+      status === 409 ? DUPLICATE_CLIENT_NAME : "Client name is required"
+    );
   }
 
   response() {
     return NextResponse.json(
-      { field: "name", error: this.message, message: this.message },
+      { field: this.field, error: this.message, message: this.message },
       { status: this.status },
     );
   }
@@ -34,8 +39,9 @@ async function claimName(tx: Tx, name: unknown, id?: string) {
     // Lock before comparing so a concurrent rename cannot turn a no-op into
     // an unchecked write. Legacy duplicates can still edit unrelated fields.
     const [current] = await tx.$queryRaw<{ name: string }[]>`
-      SELECT name FROM "Client" WHERE id = ${id} FOR UPDATE`;
-    if (current?.name === name) return;
+      SELECT name FROM "Client" WHERE id = ${id} AND status IS DISTINCT FROM 'deleted' FOR UPDATE`;
+    if (!current) throw new ClientNameError(404);
+    if (current.name === name) return;
   }
 
   const key = normalizedName(name);
@@ -73,10 +79,17 @@ export async function clientNameExists(name: unknown, excludeId?: string) {
   return conflicts.length > 0;
 }
 
+function checkStatus(status: unknown) {
+  if (status != null && (typeof status !== "string" || status.trim().toLowerCase() === "deleted")) {
+    throw new ClientNameError(400, "status");
+  }
+}
+
 export function createNamedClient(
   args: Prisma.ClientCreateArgs,
   beforeCreate?: (tx: Tx) => Promise<void>,
 ) {
+  checkStatus(args.data.status);
   return prisma.$transaction(async (tx) => {
     await claimName(tx, args.data.name);
     await beforeCreate?.(tx);
@@ -85,7 +98,14 @@ export function createNamedClient(
 }
 
 export function updateNamedClient(args: Prisma.ClientUpdateArgs) {
-  if (args.data.name === undefined) return prisma.client.update(args);
+  checkStatus(args.data.status);
+  args = { ...args, where: { ...args.where, ...visibleClient } };
+  if (args.data.name === undefined) {
+    return prisma.client.update(args).catch(error => {
+      if (error.code === "P2025") throw new ClientNameError(404);
+      throw error;
+    });
+  }
   return prisma.$transaction(async (tx) => {
     await claimName(tx, args.data.name, args.where.id);
     return tx.client.update(args);
