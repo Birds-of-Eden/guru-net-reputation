@@ -43,7 +43,7 @@ const clampInt = (val: any, fallback: number, min = 1) => {
 const normalizePostingDuration = (val: any) => {
   if (val === null || val === undefined || String(val).trim() === "") return null;
   const n = Number.parseInt(String(val), 10);
-  if (!Number.isFinite(n) || Number.isNaN(n) || n <= 0) return null;
+  if (!Number.isFinite(n) || n < 0) return null;
   return n;
 };
 

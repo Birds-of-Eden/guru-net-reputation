@@ -30,7 +30,7 @@ export const DEFAULT_SOCIAL_SITES = [
     isRequired: true,
     defaultIdealDurationMinutes: 30,
     defaultIdealDurationMinutesForPosting: 15,
-    defaultPostingFrequency: 3,
+    defaultPostingFrequency: 1,
   },
 
   {
@@ -57,7 +57,7 @@ export const DEFAULT_SOCIAL_SITES = [
     isRequired: true,
     defaultIdealDurationMinutes: 25,
     defaultIdealDurationMinutesForPosting: 12,
-    defaultPostingFrequency: 3,
+    defaultPostingFrequency: 1,
   },
 
   {
@@ -66,7 +66,7 @@ export const DEFAULT_SOCIAL_SITES = [
     isRequired: true,
     defaultIdealDurationMinutes: 20,
     defaultIdealDurationMinutesForPosting: 5,
-    defaultPostingFrequency: 3,
+    defaultPostingFrequency: 1,
   },
 
   {
@@ -75,7 +75,7 @@ export const DEFAULT_SOCIAL_SITES = [
     isRequired: true,
     defaultIdealDurationMinutes: 20,
     defaultIdealDurationMinutesForPosting: 5,
-    defaultPostingFrequency: 3,
+    defaultPostingFrequency: 1,
   },
 
   {
@@ -84,7 +84,7 @@ export const DEFAULT_SOCIAL_SITES = [
     isRequired: true,
     defaultIdealDurationMinutes: 20,
     defaultIdealDurationMinutesForPosting: 15,
-    defaultPostingFrequency: 3,
+    defaultPostingFrequency: 1,
   },
 
   {
@@ -119,7 +119,7 @@ export const DEFAULT_SOCIAL_SITES = [
     isRequired: true,
     defaultIdealDurationMinutes: 20,
     defaultIdealDurationMinutesForPosting: 5,
-    defaultPostingFrequency: 3,
+    defaultPostingFrequency: 1,
     postingInterval: 2, // Every other month
   },
 
@@ -138,7 +138,7 @@ export const DEFAULT_SOCIAL_SITES = [
     isRequired: true,
     defaultIdealDurationMinutes: 25,
     defaultIdealDurationMinutesForPosting: 10,
-    defaultPostingFrequency: 3,
+    defaultPostingFrequency: 1,
   },
 
   {
@@ -191,7 +191,7 @@ export const DEFAULT_SOCIAL_SITES = [
     isRequired: true,
     defaultIdealDurationMinutes: 13,
     defaultIdealDurationMinutesForPosting: 4,
-    defaultPostingFrequency: 3,
+    defaultPostingFrequency: 1,
     postingInterval: 2, // Every other month
   },
 
@@ -201,7 +201,7 @@ export const DEFAULT_SOCIAL_SITES = [
     isRequired: true,
     defaultIdealDurationMinutes: 25,
     defaultIdealDurationMinutesForPosting: 7,
-    defaultPostingFrequency: 3,
+    defaultPostingFrequency: 1,
     postingInterval: 2, // Every other month
   },
 
@@ -220,7 +220,7 @@ export const DEFAULT_SOCIAL_SITES = [
     isRequired: true,
     defaultIdealDurationMinutes: 14,
     defaultIdealDurationMinutesForPosting: 5,
-    defaultPostingFrequency: 3,
+    defaultPostingFrequency: 1,
   },
 
   {
@@ -229,7 +229,7 @@ export const DEFAULT_SOCIAL_SITES = [
     isRequired: true,
     defaultIdealDurationMinutes: 20,
     defaultIdealDurationMinutesForPosting: 10,
-    defaultPostingFrequency: 3,
+    defaultPostingFrequency: 1,
   },
 
   {
@@ -398,7 +398,7 @@ export const DEFAULT_WEB2_SITES = [
     isRequired: true,
     defaultIdealDurationMinutes: 30,
     defaultIdealDurationMinutesForPosting: 15,
-    defaultPostingFrequency: 3,
+    defaultPostingFrequency: 1,
   },
 
   {
@@ -407,7 +407,7 @@ export const DEFAULT_WEB2_SITES = [
     isRequired: true,
     defaultIdealDurationMinutes: 40,
     defaultIdealDurationMinutesForPosting: 10,
-    defaultPostingFrequency: 3,
+    defaultPostingFrequency: 1,
   },
 
   {
@@ -416,7 +416,7 @@ export const DEFAULT_WEB2_SITES = [
     isRequired: true,
     defaultIdealDurationMinutes: 30,
     defaultIdealDurationMinutesForPosting: 10,
-    defaultPostingFrequency: 3,
+    defaultPostingFrequency: 1,
   },
 
   {
@@ -425,7 +425,7 @@ export const DEFAULT_WEB2_SITES = [
     isRequired: true,
     defaultIdealDurationMinutes: 25,
     defaultIdealDurationMinutesForPosting: 15,
-    defaultPostingFrequency: 3,
+    defaultPostingFrequency: 1,
     postingInterval: 2, // Every other month
   },
 
@@ -435,7 +435,7 @@ export const DEFAULT_WEB2_SITES = [
     isRequired: true,
     defaultIdealDurationMinutes: 40,
     defaultIdealDurationMinutesForPosting: 15,
-    defaultPostingFrequency: 3,
+    defaultPostingFrequency: 1,
   },
 
   {
@@ -444,7 +444,7 @@ export const DEFAULT_WEB2_SITES = [
     isRequired: true,
     defaultIdealDurationMinutes: 35,
     defaultIdealDurationMinutesForPosting: 10,
-    defaultPostingFrequency: 3,
+    defaultPostingFrequency: 1,
   },
 
   {
@@ -453,7 +453,7 @@ export const DEFAULT_WEB2_SITES = [
     isRequired: true,
     defaultIdealDurationMinutes: 30,
     defaultIdealDurationMinutesForPosting: 10,
-    defaultPostingFrequency: 3,
+    defaultPostingFrequency: 1,
     postingInterval: 2, // Every other month
   },
 
@@ -472,7 +472,7 @@ export const DEFAULT_WEB2_SITES = [
     isRequired: true,
     defaultIdealDurationMinutes: 40,
     defaultIdealDurationMinutesForPosting: 13,
-    defaultPostingFrequency: 3,
+    defaultPostingFrequency: 1,
   },
 
   {
@@ -490,7 +490,7 @@ export const DEFAULT_WEB2_SITES = [
     isRequired: true,
     defaultIdealDurationMinutes: 30,
     defaultIdealDurationMinutesForPosting: 10,
-    defaultPostingFrequency: 3,
+    defaultPostingFrequency: 1,
   },
   {
     name: "Site123.me",
@@ -498,7 +498,7 @@ export const DEFAULT_WEB2_SITES = [
     isRequired: true,
     defaultIdealDurationMinutes: 35,
     defaultIdealDurationMinutesForPosting: 10,
-    defaultPostingFrequency: 3,
+    defaultPostingFrequency: 1,
   },
   {
     name: "Vocal Media",
@@ -506,7 +506,7 @@ export const DEFAULT_WEB2_SITES = [
     isRequired: true,
     defaultIdealDurationMinutes: 25,
     defaultIdealDurationMinutesForPosting: 10,
-    defaultPostingFrequency: 3,
+    defaultPostingFrequency: 1,
   },
 ];
 

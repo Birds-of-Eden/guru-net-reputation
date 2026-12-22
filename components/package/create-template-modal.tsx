@@ -53,6 +53,7 @@ import {
 import { Card, CardContent } from "@/components/ui/card";
 import { Switch } from "@/components/ui/switch";
 import { toast } from "sonner";
+import { importSiteLinks, siteDefaults } from "@/lib/template-site-import";
 import { useAuth } from "@/context/auth-context";
 import { hasPermissionClient } from "@/lib/permissions-client";
 import {
@@ -554,11 +555,27 @@ export function CreateTemplateModal({
       url: "",
       description: "",
       isRequired: false,
-      defaultPostingFrequency: 3,
+      defaultPostingFrequency: siteDefaults.has(type) ? 1 : 3,
       defaultIdealDurationMinutes: 30,
       defaultIdealDurationMinutesForPosting: 30,
     };
     setter([...list, newAsset]);
+  };
+
+  const addLinks = (type: string, text: string) => {
+    const [list, setList] = getListAndSetter(type);
+    const { rows, unknown, duplicates } = importSiteLinks(text, type, list);
+    if (!rows.length) {
+      toast.info(duplicates ? "These links are already in this list." : "Paste valid HTTP or HTTPS links.");
+      return;
+    }
+    setList([...list, ...rows.map(mapDefaults(type))]);
+    toast.success(`Added ${rows.length} links${duplicates ? ` · Skipped ${duplicates} duplicates` : ""}`);
+    if (unknown.length) {
+      toast.warning("Review settings for unrecognized sites", {
+        description: unknown.join(", "),
+      });
+    }
   };
 
   const removeSiteAsset = (type: SiteAssetTypeTS, index: number) => {
@@ -775,9 +792,32 @@ export function CreateTemplateModal({
         </Badge>
       </div>
 
+      {siteDefaults.has(type) && (
+        <label className="block space-y-1 text-sm font-medium">
+          <span>Paste links into {title}</span>
+          <Textarea
+            key={type}
+            rows={2}
+            className="min-h-16 font-normal"
+            placeholder="Paste links or a table to add rows automatically, or type a URL and press Enter"
+            onPaste={(event) => {
+              event.preventDefault();
+              addLinks(type, event.clipboardData.getData("text/plain"));
+            }}
+            onKeyDown={(event) => {
+              if (event.key !== "Enter" || event.shiftKey) return;
+              event.preventDefault();
+              addLinks(type, event.currentTarget.value);
+              event.currentTarget.value = "";
+            }}
+          />
+        </label>
+      )}
+
       {/* Compact table-like layout */}
       <div className="overflow-x-auto rounded-lg border">
         <div className={`grid min-w-[64rem] gap-2 p-3 bg-gray-50 border-b text-xs font-medium text-gray-700 dark:bg-muted/40 dark:text-foreground ${shouldHideDurationFields ? 'grid-cols-13' : 'grid-cols-15'}`}>
+          <div className="text-center">No.</div>
           <div className="col-span-2">Site Name</div>
           <div className="col-span-3">URL</div>
           <div className="col-span-2">Description</div>
@@ -790,12 +830,15 @@ export function CreateTemplateModal({
               <div className="col-span-1 text-center">Posting Duration (min)</div>
             </>
           )}
-          <div className={`${shouldHideDurationFields ? 'col-span-2' : 'col-span-2'}`}></div>
+          <div />
         </div>
         
         <div className="min-w-[64rem]">
           {sites.map((site, index) => (
             <div key={site.id ?? `new-${index}`} className={`grid gap-2 p-2 border-b hover:bg-gray-50 items-center dark:hover:bg-muted/40 ${shouldHideDurationFields ? 'grid-cols-13' : 'grid-cols-15'}`}>
+              <div className="text-center text-sm font-medium tabular-nums text-muted-foreground">
+                {index + 1}
+              </div>
               <div className="col-span-2">
                 <Input
                   value={site.name}
@@ -907,14 +950,14 @@ export function CreateTemplateModal({
                   <div className="col-span-1">
                     <Input
                       type="number"
-                      min={1}
+                      min={0}
                       value={site.defaultIdealDurationMinutesForPosting ?? 30}
                       onChange={(e) =>
                         updateSiteAsset(
                           type,
                           index,
                           "defaultIdealDurationMinutesForPosting",
-                          Number.parseInt(e.target.value || "30", 10) || 30,
+                          Math.max(0, Number.parseInt(e.target.value, 10) || 0),
                         )
                       }
                       className="text-sm h-8 bg-white w-full dark:bg-card"
@@ -922,7 +965,7 @@ export function CreateTemplateModal({
                   </div>
                 </>
               )}
-              <div className="col-span-2 flex justify-end">
+              <div className="flex justify-end">
                 <Button
                   type="button"
                   variant="ghost"
@@ -1153,6 +1196,8 @@ export function CreateTemplateModal({
             {(() => {
               if (currentStep === 0) return null;
               const type = steps[currentStep].id as SiteAssetTypeTS;
+              const defaults = siteDefaults.get(type);
+              const [list, setList] = getListAndSetter(type);
               const cfg = TYPE_CONFIG[type] || {
                 title: labelBySlug[type] || formatAssetTypeLabel(type),
               };
@@ -1171,11 +1216,26 @@ export function CreateTemplateModal({
                     <Button
                       type="button"
                       variant="outline"
-                      onClick={initializeDefaultAssets}
+                      onClick={() => {
+                        if (defaults) setList(defaults.map(mapDefaults(type)));
+                        else initializeDefaultAssets();
+                      }}
                       className="border-dashed bg-red-600 hover:bg-red-700 text-white hover:text-white"
                     >
                       <RotateCw className="w-4 h-4 mr-2" />
                       Reset Defaults
+                    </Button>
+                  )}
+                  {defaults && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      className="text-red-600 hover:text-red-700"
+                      disabled={!list.length}
+                      onClick={() => setList([])}
+                    >
+                      <X className="mr-2 h-4 w-4" />
+                      Remove All
                     </Button>
                   )}
                 </>
