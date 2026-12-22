@@ -327,6 +327,7 @@ function moveCol(s: SheetData, from: number, to: number): SheetData {
 // ---------------------------------------------------------------------------
 
 interface SpreadsheetEditorProps {
+  firstRowAsHeader?: boolean;
   value: SheetData[];
   onChange: (sheets: SheetData[]) => void;
   /** CSS max-height of the grid viewport */
@@ -337,6 +338,7 @@ interface SpreadsheetEditorProps {
 type MenuState = { x: number; y: number } | null;
 
 export function SpreadsheetEditor({
+  firstRowAsHeader = false,
   value,
   onChange,
   maxHeight = "60vh",
@@ -1263,7 +1265,7 @@ export function SpreadsheetEditor({
               })}
             </tr>
             {/* Column names (header row) */}
-            <tr>
+            {!firstRowAsHeader && <tr>
               <th className="sticky left-0 top-6 z-30 h-8 border-b-2 border-r border-slate-300 bg-slate-100 text-[11px] font-medium text-slate-400 dark:border-slate-600 dark:bg-slate-800">
                 #
               </th>
@@ -1305,13 +1307,13 @@ export function SpreadsheetEditor({
                   />
                 </th>
               ))}
-            </tr>
+            </tr>}
           </thead>
           <tbody>
             {sheet.rows.map((row, r) => {
               const rowSelected = r >= range.r1 && r <= range.r2;
               return (
-                <tr key={r}>
+                <tr key={r} className={firstRowAsHeader && r === 0 ? "font-bold" : undefined}>
                   <td
                     onMouseDown={(e) => e.button === 0 && selectRow(e, r)}
                     onContextMenu={(e) => onContextMenu(e, r, act.c)}

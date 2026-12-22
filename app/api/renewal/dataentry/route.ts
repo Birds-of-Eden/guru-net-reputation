@@ -10,7 +10,7 @@ import { activeTemplateAssetsWhere } from "@/lib/template-site-assets";
 import { getDefaultCategoryBySlug, normalizeAssetTypeSlug } from "@/lib/asset-types";
 import { fetchAssetTypeMap, resolveCategoryFromMap } from "@/lib/asset-types.server";
 import {
-  activeMonthCount,
+  totalPostingCopies,
   calendarPostingDueDate,
   cycleFor,
   loadPostingCycles,
@@ -579,7 +579,7 @@ export async function POST(req: NextRequest) {
       // Total = Posts/Month x ACTIVE months (Posting Cycle: alternate etc.)
       const cycle = cycleFor(cycleByAssetId, assetId);
       const totalMonths = months;
-      const totalNeeded = activeMonthCount(totalMonths, cycle) * freqPerMonth;
+      const totalNeeded = totalPostingCopies(freqPerMonth, totalMonths, cycle);
       if (totalNeeded === 0) continue;
 
       const alreadyMax = maxSeqForBase(

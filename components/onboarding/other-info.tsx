@@ -83,14 +83,9 @@ export function OtherInfo({
         <h1 className="text-3xl font-bold tracking-tight text-gray-900 dark:text-foreground">
           Campaign Resources
         </h1>
-        <p className="mx-auto max-w-2xl text-balance text-sm text-gray-600 dark:text-muted-foreground">
-          Works like Google Sheets: click a cell and type, drag to select, paste
-          straight from Excel or Google Sheets (Ctrl+V), right-click for row &amp;
-          column options, and add sheets at the bottom.
-        </p>
       </div>
 
-      <SpreadsheetEditor value={sheets} onChange={handleChange} maxHeight="60dvh" />
+      <SpreadsheetEditor firstRowAsHeader value={sheets} onChange={handleChange} maxHeight="60dvh" />
 
       {/* Footer Navigation */}
       <div className="flex flex-col gap-3 pt-2 md:flex-row md:justify-between">

@@ -162,6 +162,7 @@ async function sources(tx: Tx, clientId: string, templateId?: string) {
         select: {
           id: true,
           type: true,
+          name: true,
           defaultPostingFrequency: true,
           templatesiteasset_field_03: true,
           templatesiteasset_field_04: true,
@@ -558,12 +559,13 @@ export async function generate(
         const pending: Pending[] = [];
         for (const site of sites) {
           if (onlyType && site.type !== onlyType) continue;
-          const count =
+          const requested =
             manual.counts.get(manual.byType ? site.type : site.category) ?? 0;
-          if (!count) continue;
           const base = site.src.name.replace(/\s*-\s*\d+$/, "").trim();
           const siteRows = existing.postings.get(site.assetId) ?? [];
           const previous = siteRows.length;
+          const count = Math.min(requested, (site.cycle.maxPosts ?? Infinity) - previous);
+          if (count <= 0) continue;
           const newSequences = new Array<number>(count);
           if (manualDate) {
             const numberedRows = siteRows.filter(

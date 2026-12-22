@@ -35,8 +35,7 @@ function recordLoginFailure(email: string) {
   }
 }
 
-export const authConfig = {
-  adapter: PrismaAdapter(prisma),
+const authConfig = {
   session: { strategy: "jwt" },
   secret: process.env.AUTH_SECRET ?? process.env.NEXTAUTH_SECRET,
   providers: [
@@ -292,4 +291,9 @@ export const authConfig = {
   },
 } satisfies NextAuthConfig;
 
-export const { handlers, auth, signIn, signOut } = NextAuth(authConfig);
+// Prisma's audit hook can load getAuthUser, which imports this module.
+// Read the Prisma binding only when NextAuth handles a request.
+export const { handlers, auth, signIn, signOut } = NextAuth(() => ({
+  ...authConfig,
+  adapter: PrismaAdapter(prisma),
+}));

@@ -53,7 +53,7 @@ import {
 import { Card, CardContent } from "@/components/ui/card";
 import { Switch } from "@/components/ui/switch";
 import { toast } from "sonner";
-import { importSiteLinks, siteDefaults } from "@/lib/template-site-import";
+import { defaultInterval, importSiteLinks, siteDefaults } from "@/lib/template-site-import";
 import { useAuth } from "@/context/auth-context";
 import { hasPermissionClient } from "@/lib/permissions-client";
 import {
@@ -117,6 +117,7 @@ interface CreateTemplateModalProps {
   isOpen: boolean;
   onClose: () => void;
   packageId: string;
+  packageName?: string;
   onCreated: () => void;
   initialData?: Template | null;
   isEditMode?: boolean;
@@ -126,6 +127,7 @@ export function CreateTemplateModal({
   isOpen,
   onClose,
   packageId,
+  packageName = "",
   onCreated,
   initialData,
   isEditMode = false,
@@ -341,7 +343,7 @@ export function CreateTemplateModal({
     description: "",
     isRequired: site.isRequired ?? true,
     defaultPostingFrequency: site.defaultPostingFrequency ?? 3,
-    postingInterval: site.postingInterval ?? 1,
+    postingInterval: defaultInterval(site, packageName),
     postingStartOffset: site.postingStartOffset ?? 0,
     defaultIdealDurationMinutes: site.defaultIdealDurationMinutes ?? 30,
     defaultIdealDurationMinutesForPosting:

@@ -85,6 +85,7 @@ export function schedule(site: Site, window: Window) {
     const period = window.key + ":" + index;
     for (let occurrence = 1; occurrence <= (fixed ? 1 : frequency); occurrence++) {
       const sequence = slots.length + 1;
+      if (sequence > (cycle.maxPosts ?? Infinity)) return slots;
       const due = fixed
         ? addCalendarDays(window.origin, (index + 1) * POSTING_PERIOD_DAYS)
         : calendarPostingDueDate(window.anchor, sequence, frequency, cycle);

@@ -2,6 +2,7 @@
 
 import { NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
+import { getAuthUser } from "@/lib/getAuthUser";
 
 const roleBasePath = (role?: string | null) => {
   switch (role) {
@@ -50,14 +51,7 @@ const buildTargetPath = (
 
 export async function GET(req: Request) {
   // Get current session user (AM)
-  const url = new URL("/api/auth/me", req.url);
-  const sesRes = await fetch(url, {
-    headers: { cookie: req.headers.get("cookie") ?? "" },
-    cache: "no-store",
-  });
-  if (!sesRes.ok)
-    return NextResponse.json({ message: "Unauthorized" }, { status: 401 });
-  const { user } = await sesRes.json();
+  const user = await getAuthUser();
   if (!user?.id)
     return NextResponse.json({ message: "Unauthorized" }, { status: 401 });
 

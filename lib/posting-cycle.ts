@@ -20,7 +20,7 @@ export const SETTING_OFFSET_FIELD = "assignmentsiteassetsetting_field_04" as con
 
 export const MAX_POSTING_INTERVAL = 12;
 
-export type PostingCycle = { interval: number; offset: number };
+export type PostingCycle = { interval: number; offset: number; maxPosts?: number };
 
 export const EVERY_MONTH: PostingCycle = { interval: 1, offset: 0 };
 
@@ -67,13 +67,11 @@ export function resolvePostingCycle(
   setting?: Record<string, any> | null
 ): PostingCycle {
   const sInterval = setting?.[SETTING_INTERVAL_FIELD];
-  if (sInterval !== null && sInterval !== undefined) {
-    return normalizePostingCycle(sInterval, setting?.[SETTING_OFFSET_FIELD]);
-  }
-  return normalizePostingCycle(
-    asset?.[POSTING_INTERVAL_FIELD],
-    asset?.[POSTING_OFFSET_FIELD]
-  );
+  const cycle = sInterval != null
+    ? normalizePostingCycle(sInterval, setting?.[SETTING_OFFSET_FIELD])
+    : normalizePostingCycle(asset?.[POSTING_INTERVAL_FIELD], asset?.[POSTING_OFFSET_FIELD]);
+  if (/^(issuu|slides\.com)$/i.test(asset?.name?.trim() ?? "")) cycle.maxPosts = 5;
+  return cycle;
 }
 
 /** Data to write onto a TemplateSiteAsset create/update. */
@@ -125,7 +123,7 @@ export function totalPostingCopies(
   cycle: PostingCycle = EVERY_MONTH
 ) {
   const freq = Math.max(0, Math.floor(Number(freqPerMonth) || 0));
-  return freq * activeMonthCount(totalMonths, cycle);
+  return Math.min(freq * activeMonthCount(totalMonths, cycle), cycle.maxPosts ?? Infinity);
 }
 
 /** Is the 0-based package month active for this cycle? */

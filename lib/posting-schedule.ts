@@ -31,7 +31,7 @@ export async function loadPostingCycles(
   const [assets, settings] = await Promise.all([
     prisma.templateSiteAsset.findMany({
       where: { id: { in: ids } },
-      select: { id: true, [POSTING_INTERVAL_FIELD]: true, [POSTING_OFFSET_FIELD]: true } as any,
+      select: { id: true, name: true, [POSTING_INTERVAL_FIELD]: true, [POSTING_OFFSET_FIELD]: true } as any,
     }),
     assignmentId
       ? prisma.assignmentSiteAssetSetting.findMany({

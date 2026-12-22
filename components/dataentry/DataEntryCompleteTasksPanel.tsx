@@ -16,6 +16,7 @@ import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { toast } from "sonner";
 import { format } from "date-fns";
+import BulkComplete from "./BulkComplete";
 import {
   CheckCircle2,
   Search,
@@ -65,6 +66,8 @@ const LazyMonitoringDialog = lazy(() => import("./DataEntryMonitoringTask"));
 // ----------------------
 
 export type DETask = {
+  updatedAt?: string;
+  templateSiteAsset?: { name: string; type: string; url?: string | null } | null;
   id: string;
   name: string;
   status: string;
@@ -412,6 +415,7 @@ const useStatsData = (clientId: string, userId?: string) => {
 
   const {
     data: statsData,
+    mutate,
     error,
     isLoading,
   } = useSWR(
@@ -460,7 +464,7 @@ const useStatsData = (clientId: string, userId?: string) => {
     }
   );
 
-  return { stats: statsData, loading: isLoading || !shouldFetch, error };
+  return { stats: statsData, loading: isLoading || !shouldFetch, error, refetch: mutate };
 };
 
 interface TaskStats {
@@ -683,7 +687,7 @@ export default function DataEntryCompleteTasksPanel({
     isDueOver,
     loading: clientLoading,
   } = useClientData(clientId);
-  const { stats: statsData, loading: statsLoading } = useStatsData(
+  const { stats: statsData, loading: statsLoading, refetch: refetchStats } = useStatsData(
     clientId,
     user?.id
   );
@@ -1417,6 +1421,10 @@ export default function DataEntryCompleteTasksPanel({
               </span>{" "}
               tasks · sorted by due date
             </div>
+            <div className="flex flex-wrap items-center gap-3">
+            <BulkComplete key={clientId} clientId={clientId} clientEmail={clientEmail}
+              agents={agents} tasks={tasks}
+              refresh={() => { void refetchTasks(); void refetchStats(); }} />
             <label className="flex items-center gap-2 text-sm text-slate-600 dark:text-muted-foreground">
               Rows per page
               <select
@@ -1433,6 +1441,7 @@ export default function DataEntryCompleteTasksPanel({
                 <option value={200}>200</option>
               </select>
             </label>
+            </div>
           </div>
 
           {/* Tasks Table */}

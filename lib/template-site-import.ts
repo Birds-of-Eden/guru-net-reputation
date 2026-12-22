@@ -21,20 +21,38 @@ function domain(url: URL) {
 
 // Hosted profiles can use a different domain from the platform homepage.
 const aliases = new Map([
+  ["blogger.com", "blogspot.com"],
+  ["mystrikingly.com", "strikingly.com"],
+  ["jimdosite.com", "jimdo.com"],
+  ["site123.com", "site123.me"],
+  ["mail.google.com", "gmail.com"],
   ["webflow.io", "webflow.com"],
   ["youtu.be", "youtube.com"],
   ["wixsite.com", "wix.com"],
 ]);
 
-function parseLink(value: string) {
+export function parseLink(value: string) {
   try {
     const url = new URL(value);
-    if (!["http:", "https:"].includes(url.protocol) || url.username || url.password)
+    if (!/^https?:\/\//i.test(value) || /\s/.test(value) || url.username || url.password)
       return null;
     return url;
   } catch {
     return null;
   }
+}
+
+export function siteHost(url: URL) {
+  const host = domain(url);
+  for (const [base, target] of aliases) {
+    if (host === base || host.endsWith("." + base)) return target;
+  }
+  return host;
+}
+
+export function defaultInterval(site: {name: string; postingInterval?: number}, packageName: string) {
+  if (site.name === "Tumblr" && /\b(?:90\s*DFP|T1)\b/i.test(packageName)) return 2;
+  return site.postingInterval ?? 1;
 }
 
 export function importSiteLinks(text: string, type: string, existing: { url?: string }[]) {
@@ -61,10 +79,9 @@ export function importSiteLinks(text: string, type: string, existing: { url?: st
       continue;
     }
     seen.add(url.href);
-    const host = domain(url);
+    const host = siteHost(url);
     const matches = (base: string) => host === base || host.endsWith("." + base);
-    const alias = Array.from(aliases).find(([base]) => matches(base))?.[1];
-    const match = catalog.find(entry => matches(entry.host) || entry.host === alias);
+    const match = catalog.find(entry => matches(entry.host));
     if (match) {
       rows.push({ ...match.site, url: value });
     } else {

@@ -960,6 +960,7 @@ export default function TemplateListPage() {
             setEditingTemplate(null);
           }}
           packageId={packageId}
+          packageName={packageName}
           onCreated={reloadTemplates}
           initialData={editingTemplate}
           isEditMode={!!editingTemplate}
