@@ -1,91 +1,93 @@
-// app/api/tasks/history/[agentId]/route.ts
-import { NextResponse, type NextRequest } from "next/server";
+import { NextResponse } from "next/server";
+import type { Prisma, TaskStatus } from "@prisma/client";
+import { getAuthUser } from "@/lib/getAuthUser";
 import prisma from "@/lib/prisma";
-
-export const revalidate = 0;              // ✅ disable ISR caching
-export const dynamic = "force-dynamic";   // ✅ force dynamic on route
+import { visibleClient } from "@/lib/client-status";
+import { tasksWithoutRemovedAssets } from "@/lib/template-site-assets";
 
 export async function GET(
-  req: NextRequest,
+  req: Request,
   ctx: { params: Promise<{ agentId: string }> }
 ) {
   try {
+    const user = await getAuthUser();
+    if (!user?.id) return NextResponse.json({ error: "Sign in required" }, { status: 401 });
+
     const { agentId } = await ctx.params;
-    if (!agentId) {
-      return NextResponse.json({ error: "agentId is required" }, { status: 400 });
+    if (user.role !== "admin" && agentId !== user.id) {
+      return NextResponse.json({ error: "Access denied" }, { status: 403 });
     }
 
-    const url = new URL(req.url);
-    const limit = Math.min(Number(url.searchParams.get("limit") ?? 100) || 100, 500);
-    const dateField = url.searchParams.get("date") === "created" ? "createdAt" : "updatedAt";
+    const params = new URL(req.url).searchParams;
+    const paged = params.has("page");
+    const limit = Math.max(1, Math.min(parseInt(params.get("limit") || "", 10) || 100, 500));
+    const requestedPage = Math.max(1, parseInt(params.get("page") || "", 10) || 1);
+    const allowed: TaskStatus[] = ["completed", "qc_approved"];
+    const selected = params.get("status")?.split(",").map((s) => s.trim().toLowerCase());
+    const statuses = allowed.filter((status) => selected?.includes(status));
+    const query = (params.get("q") ?? params.get("name") ?? "").trim();
+    const start = params.get("start");
+    const end = params.get("end");
+    const range = start && end ? { gte: new Date(start), lt: new Date(end) } : null;
+    if (range && !(range.gte < range.lt)) {
+      return NextResponse.json({ error: "Invalid date range" }, { status: 400 });
+    }
 
-    const statusParam = (url.searchParams.get("status") || "qc_approved,completed")
-      .split(",")
-      .map((s) => s.trim().toLowerCase())
-      .filter(Boolean);
+    const where: Prisma.TaskWhereInput = {
+      assignedToId: agentId === "all" ? { not: null } : agentId,
+      status: { in: statuses.length ? statuses : allowed },
+      AND: [
+        tasksWithoutRemovedAssets,
+        { OR: [{ clientId: null }, { client: { is: visibleClient } }] },
+        ...(range ? [{ OR: [
+          { completedAt: range },
+          { completedAt: null, updatedAt: range },
+        ] }] : []),
+      ],
+    };
+    if (query) {
+      const match = { contains: query, mode: "insensitive" as const };
+      where.OR = [
+        { name: match },
+        { client: { is: { name: match } } },
+        { assignedTo: { is: { name: match } } },
+      ];
+    }
 
-    const allowed = new Set(["qc_approved", "completed"]);
-    const statuses = statusParam.filter((s) => allowed.has(s));
-    const statusIn = statuses.length ? statuses : ["qc_approved", "completed"];
-
-    const q = url.searchParams.get("q") ?? url.searchParams.get("name") ?? "";
-
+    const stats = paged ? await prisma.task.aggregate({
+      where,
+      _count: true,
+      _avg: { idealDurationMinutes: true, actualDurationMinutes: true, qcTotalScore: true },
+    }) : null;
+    const page = Math.min(requestedPage, Math.max(1, Math.ceil((stats?._count ?? 0) / limit)));
+    const legacyDate = params.get("date") === "created" ? "createdAt" : "updatedAt";
     const tasks = await prisma.task.findMany({
-      where: {
-        assignedToId: agentId,
-        status: { in: statusIn as any[] },
-        ...(q
-          ? {
-              name: {
-                contains: q,
-                mode: "insensitive",
-              },
-            }
-          : {}),
-      },
-      orderBy: { [dateField]: "desc" as const },
+      where,
+      orderBy: paged
+        ? [{ completedAt: { sort: "desc", nulls: "last" } }, { updatedAt: "desc" }, { id: "desc" }]
+        : [{ [legacyDate]: "desc" }, { id: "desc" }],
+      skip: (page - 1) * limit,
       take: limit,
       select: {
-        id: true,
-        name: true,
-        status: true,
-        updatedAt: true,
-        createdAt: true,
+        id: true, name: true, status: true, completedAt: true, updatedAt: true, createdAt: true,
         client: { select: { name: true } },
-        performanceRating: true,
-        idealDurationMinutes: true,
-        actualDurationMinutes: true,
-        qcTotalScore: true,            // ✅ ensure it's selected
+        assignedTo: { select: { name: true } },
+        performanceRating: true, idealDurationMinutes: true, actualDurationMinutes: true,
+        qcTotalScore: true,
       },
     });
 
-    const toNum = (v: unknown) =>
-      v == null
-        ? null
-        : typeof v === "object" && v !== null && "toNumber" in (v as any)
-        ? (v as any).toNumber()
-        : (typeof v === "number" ? v : Number(v));
-
-    const rows = tasks.map((t) => ({
-      id: String(t.id),
-      name: t.name ?? "(Untitled Task)",
-      clientName: t.client?.name ?? "-",
-      status: String(t.status),
-      date: (dateField === "createdAt" ? t.createdAt : t.updatedAt).toISOString(),
-      performanceRating: t.performanceRating ?? null,          // enum/string রাখলাম যেমন আছে
-      idealDurationMinutes: toNum(t.idealDurationMinutes),
-      actualDurationMinutes: toNum(t.actualDurationMinutes),
-      qcTotalScore: toNum(t.qcTotalScore),                     // ✅ always present (null if missing)
+    const rows = tasks.map(({ client, assignedTo, completedAt, updatedAt, createdAt, ...task }) => ({
+      ...task,
+      clientName: client?.name ?? "-",
+      agentName: assignedTo?.name ?? "-",
+      date: paged ? completedAt ?? updatedAt : legacyDate === "createdAt" ? createdAt : updatedAt,
     }));
-
-    return NextResponse.json(rows, {
-      headers: { "Cache-Control": "no-store" },               // ✅ avoid fetch() cache
+    return NextResponse.json(stats ? { rows, page, total: stats._count, averages: stats._avg } : rows, {
+      headers: { "Cache-Control": "private, no-store" },
     });
-  } catch (e: any) {
-    console.error("QC history error:", e);
-    return NextResponse.json(
-      { error: "Failed to fetch task history", message: e?.message || String(e) },
-      { status: 500 }
-    );
+  } catch (error) {
+    console.error("Task history error", error);
+    return NextResponse.json({ error: "Failed to fetch task history" }, { status: 500 });
   }
 }

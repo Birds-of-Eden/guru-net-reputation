@@ -4,12 +4,14 @@
 
 import {
   useEffect,
+  useRef,
   useMemo,
   useState,
   useDeferredValue,
   useTransition,
   useCallback,
 } from "react";
+import { DistributionPagination } from "./distribution-pagination";
 import useSWR from "swr";
 import { useRouter } from "next/navigation";
 import { useRoleSegment } from "@/lib/hooks/use-role-segment";
@@ -17,7 +19,6 @@ import { useRoleSegment } from "@/lib/hooks/use-role-segment";
 import {
   Card,
   CardContent,
-  CardDescription,
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
@@ -43,7 +44,7 @@ import {
   Target,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { Skeleton } from "@/components/ui/skeleton";
+import { ClientGridSkeleton } from "./client-grid-skeleton";
 import { getInitialsFromName, nameToColor } from "@/utils/avatar";
 import { toast } from "sonner";
 import {
@@ -56,20 +57,10 @@ import {
 
 /** ---------- Types (match /api/tasks/clients) ---------- */
 type TaskStats = {
-  categories: Record<string, { total: number; completed: number }>;
   assetTypes: Record<string, { total: number; completed: number }>;
   isReadyForTaskCreation: boolean;
   totalTasks: number;
   completedTasks: number;
-
-  createdTasks?: {
-    id: string;
-    name: string | null;
-    status: string;
-    dueDate: string | Date | null;
-    assignedTo?: { name: string | null; email: string | null };
-    category?: { name: string | null };
-  }[];
 
   posting?: {
     categories: Record<string, { total: number; completed: number }>;
@@ -86,7 +77,9 @@ type Client = {
   status?: string | null;
   package?: { name?: string } | null;
   avatar?: string | null;
-  socialMedias?: any[];
+  dueDates: number[];
+  actionableTime: number | null;
+  postingDue: { time: number; label: string } | null;
   taskStats?: TaskStats;
 
   amId?: string | null;
@@ -102,9 +95,6 @@ type Client = {
   totalTaskCount?: number;
 };
 
-// OPTIMIZATION (virtual batching): hard-cap initial DOM work to small slices to keep Time To Interactive low.
-const CLIENT_BATCH_SIZE = 12;
-
 type DueDateFilterKey =
   | "all"
   | "today"
@@ -112,15 +102,6 @@ type DueDateFilterKey =
   | "next_15"
   | "next_30"
   | "last_7";
-
-type PostingSortBucket = "overdue" | "today" | "upcoming" | "none";
-
-type PostingSortMeta = {
-  date: Date | null;
-  bucket: PostingSortBucket;
-  daysFromToday: number;
-  label: string;
-};
 
 type TaskCategoryFilterKey =
   | "all"
@@ -130,8 +111,6 @@ type TaskCategoryFilterKey =
   | "Social Activity"
   | "Blog Posting";
 
-const POSTING_CATEGORY_NAMES = new Set(["Social Activity", "Blog Posting"]);
-const MS_PER_DAY = 24 * 60 * 60 * 1000;
 const TASK_CATEGORY_FILTER_OPTIONS: Array<{
   value: TaskCategoryFilterKey;
   label: string;
@@ -144,17 +123,7 @@ const TASK_CATEGORY_FILTER_OPTIONS: Array<{
   { value: "Blog Posting", label: "Blog Posting" },
 ];
 
-// "Virgin" client: brand new, no task of any kind created yet.
-const isVirginClient = (client: Client) => {
-  if (typeof client.totalTaskCount === "number") {
-    return client.totalTaskCount === 0;
-  }
-  return (
-    (client.taskStats?.totalTasks ?? 0) === 0 &&
-    !hasExistingPostingFlow(client) &&
-    (client.taskStats?.createdTasks?.length ?? 0) === 0
-  );
-};
+const isVirginClient = (client: Client) => client.totalTaskCount === 0;
 
 const getCreatedTime = (client: Client) => {
   const t = client.createdAt ? new Date(client.createdAt).getTime() : NaN;
@@ -178,17 +147,18 @@ export default function ClientUnifiedDashboard() {
     useState<TaskCategoryFilterKey>("all");
   // OPTIMIZATION (React useTransition): keep UI responsive while large client lists re-filter.
   const [isFilteringPending, startFilteringTransition] = useTransition();
-  // OPTIMIZATION (virtual batching state): track how many slices of the grid are rendered.
-  const [visibleBatch, setVisibleBatch] = useState(1);
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(12);
+  const resultsRef = useRef<HTMLDivElement>(null);
 
-  const fetcher = async (url: string) => {
+  const fetcher = async (url: string): Promise<{ clients: Client[] }> => {
     const res = await fetch(url, { cache: "no-store" });
     if (!res.ok) throw new Error("Failed to load clients");
     return res.json();
   };
 
-  const { data, isLoading, error } = useSWR(
-    "/api/tasks/clients?includeTasks=true",
+  const { data, isLoading, error, mutate } = useSWR(
+    "/api/tasks/clients?view=distribution",
     fetcher,
     {
       revalidateOnFocus: false,
@@ -197,11 +167,7 @@ export default function ClientUnifiedDashboard() {
     },
   );
 
-  const clients: Client[] = useMemo(() => {
-    return Array.isArray((data as any)?.clients)
-      ? ((data as any).clients as Client[])
-      : [];
-  }, [data]);
+  const clients = useMemo(() => data?.clients ?? [], [data]);
 
   useEffect(() => {
     if (error) {
@@ -294,20 +260,9 @@ export default function ClientUnifiedDashboard() {
   const hasTaskInDueDateRange = useCallback(
     (client: Client) => {
       if (!dueDateRange) return true;
-      const tasks = client.taskStats?.createdTasks;
-      if (!Array.isArray(tasks) || tasks.length === 0) return false;
-
-      const startMs = dueDateRange.start.getTime();
-      const endMs = dueDateRange.end.getTime();
-
-      for (const t of tasks) {
-        if (!t?.dueDate) continue;
-        const d = t.dueDate instanceof Date ? t.dueDate : new Date(t.dueDate);
-        const ms = d.getTime();
-        if (!Number.isFinite(ms)) continue;
-        if (ms >= startMs && ms <= endMs) return true;
-      }
-      return false;
+      const start = dueDateRange.start.getTime();
+      const end = dueDateRange.end.getTime();
+      return client.dueDates.some((time) => time >= start && time <= end);
     },
     [dueDateRange],
   );
@@ -332,210 +287,15 @@ export default function ClientUnifiedDashboard() {
     [taskCategoryFilter],
   );
 
-  const postingDueMeta = useCallback((client: Client) => {
-    const tasks = client.taskStats?.createdTasks;
-    if (!Array.isArray(tasks) || tasks.length === 0) return null;
-
-    const postingTasks = tasks.filter((t) => {
-      const cat = t.category?.name ?? "";
-      return cat === "Social Activity" || cat === "Blog Posting";
-    });
-    if (postingTasks.length === 0) return null;
-
-    const parseCycle = (name: string | null) => {
-      const match = String(name ?? "").match(/\s*-\s*(\d+)\s*$/);
-      if (!match) return null;
-      const n = Number.parseInt(match[1], 10);
-      return Number.isFinite(n) ? n : null;
-    };
-
-    const toDate = (v: string | Date | null | undefined) => {
-      if (!v) return null;
-      const d = v instanceof Date ? v : new Date(v);
-      return Number.isFinite(d.getTime()) ? d : null;
-    };
-
-    const isAssigned = (t: NonNullable<(typeof postingTasks)[number]>) => {
-      const a = t.assignedTo;
-      return !!(a && (a.email || a.name));
-    };
-
-    const todayStart = (() => {
-      const now = new Date();
-      return new Date(
-        now.getFullYear(),
-        now.getMonth(),
-        now.getDate(),
-        0,
-        0,
-        0,
-        0,
-      );
-    })();
-
-    const assigned = postingTasks.filter(isAssigned);
-    const cycle1 = postingTasks.filter((t) => parseCycle(t.name) === 1);
-    const cycle1Unassigned =
-      cycle1.length > 0 && cycle1.every((t) => !isAssigned(t));
-
-    const minDate = (arr: typeof postingTasks) => {
-      let best: Date | null = null;
-      for (const t of arr) {
-        const d = toDate(t.dueDate);
-        if (!d) continue;
-        if (!best || d.getTime() < best.getTime()) best = d;
-      }
-      return best;
-    };
-
-    const maxDate = (arr: typeof postingTasks) => {
-      let best: Date | null = null;
-      for (const t of arr) {
-        const d = toDate(t.dueDate);
-        if (!d) continue;
-        if (!best || d.getTime() > best.getTime()) best = d;
-      }
-      return best;
-    };
-
-    if (cycle1Unassigned) {
-      const d = minDate(cycle1);
-      if (!d) return null;
-      return {
-        label: "First Assignment Date:",
-        date: d,
-        isOverdue: d.getTime() < todayStart.getTime(),
-      };
-    }
-
-    if (assigned.length > 0) {
-      const d = maxDate(assigned);
-      if (!d) return null;
-      return {
-        label: "Last Assigned Date:",
-        date: d,
-        isOverdue: d.getTime() < todayStart.getTime(),
-      };
-    }
-
-    const d = minDate(postingTasks);
-    if (!d) return null;
+  const postingDueMeta = (client: Client) => {
+    const due = client.postingDue;
+    if (!due) return null;
     return {
-      label: "Assignment Due Date:",
-      date: d,
-      isOverdue: d.getTime() < todayStart.getTime(),
+      label: due.label,
+      date: new Date(due.time),
+      isOverdue: due.time < new Date().setHours(0, 0, 0, 0),
     };
-  }, []);
-
-  const getPostingSortMeta = useCallback((client: Client): PostingSortMeta => {
-    const tasks = client.taskStats?.createdTasks;
-    if (!Array.isArray(tasks) || tasks.length === 0) {
-      return {
-        date: null,
-        bucket: "none",
-        daysFromToday: Number.POSITIVE_INFINITY,
-        label: "No actionable posting date",
-      };
-    }
-
-    const postingTasks = tasks.filter((t) =>
-      POSTING_CATEGORY_NAMES.has(t.category?.name ?? ""),
-    );
-    if (postingTasks.length === 0) {
-      return {
-        date: null,
-        bucket: "none",
-        daysFromToday: Number.POSITIVE_INFINITY,
-        label: "No actionable posting date",
-      };
-    }
-
-    const parseCycle = (name: string | null) => {
-      const match = String(name ?? "").match(/\s*-\s*(\d+)\s*$/);
-      if (!match) return null;
-      const n = Number.parseInt(match[1], 10);
-      return Number.isFinite(n) ? n : null;
-    };
-
-    const toDate = (value: string | Date | null | undefined) => {
-      if (!value) return null;
-      const date = value instanceof Date ? value : new Date(value);
-      return Number.isFinite(date.getTime()) ? date : null;
-    };
-
-    const isAssigned = (task: NonNullable<(typeof postingTasks)[number]>) => {
-      const assigned = task.assignedTo;
-      return !!(assigned && (assigned.email || assigned.name));
-    };
-
-    const minDate = (items: typeof postingTasks) => {
-      let best: Date | null = null;
-      for (const task of items) {
-        const date = toDate(task.dueDate);
-        if (!date) continue;
-        if (!best || date.getTime() < best.getTime()) best = date;
-      }
-      return best;
-    };
-
-    const cycle1Tasks = postingTasks.filter(
-      (task) => parseCycle(task.name) === 1,
-    );
-    const cycle1Unassigned =
-      cycle1Tasks.length > 0 && cycle1Tasks.every((task) => !isAssigned(task));
-    const unassignedPostingTasks = postingTasks.filter(
-      (task) => !isAssigned(task),
-    );
-
-    const actionableDate = cycle1Unassigned
-      ? minDate(cycle1Tasks)
-      : minDate(unassignedPostingTasks);
-
-    if (!actionableDate) {
-      return {
-        date: null,
-        bucket: "none",
-        daysFromToday: Number.POSITIVE_INFINITY,
-        label: "No actionable posting date",
-      };
-    }
-
-    const actionableStart = new Date(
-      actionableDate.getFullYear(),
-      actionableDate.getMonth(),
-      actionableDate.getDate(),
-      0,
-      0,
-      0,
-      0,
-    );
-    const today = new Date();
-    const todayStart = new Date(
-      today.getFullYear(),
-      today.getMonth(),
-      today.getDate(),
-      0,
-      0,
-      0,
-      0,
-    );
-    const daysFromToday = Math.floor(
-      (actionableStart.getTime() - todayStart.getTime()) / MS_PER_DAY,
-    );
-
-    let bucket: PostingSortBucket = "upcoming";
-    if (daysFromToday < 0) bucket = "overdue";
-    else if (daysFromToday === 0) bucket = "today";
-
-    return {
-      date: actionableDate,
-      bucket,
-      daysFromToday,
-      label: cycle1Unassigned
-        ? "First Assignment Date:"
-        : "Assignment Due Date:",
-    };
-  }, []);
+  };
 
   // OPTIMIZATION (memoized filtering): ensure expensive filtering only reruns when clients/search/filter actually change.
   const filteredClients = useMemo(() => {
@@ -572,13 +332,6 @@ export default function ClientUnifiedDashboard() {
   ]);
 
   const sortedFilteredClients = useMemo(() => {
-    const bucketRank: Record<PostingSortBucket, number> = {
-      overdue: 0,
-      today: 1,
-      upcoming: 2,
-      none: 3,
-    };
-
     return filteredClients
       .map((client, index) => ({ client, index }))
       .sort((aEntry, bEntry) => {
@@ -609,13 +362,8 @@ export default function ClientUnifiedDashboard() {
 
         // 3) Existing posting flow: overdue → today → upcoming by date
 
-        const aMeta = getPostingSortMeta(a);
-        const bMeta = getPostingSortMeta(b);
-        const bucketDiff = bucketRank[aMeta.bucket] - bucketRank[bMeta.bucket];
-        if (bucketDiff !== 0) return bucketDiff;
-
-        const aTime = aMeta.date?.getTime() ?? Number.POSITIVE_INFINITY;
-        const bTime = bMeta.date?.getTime() ?? Number.POSITIVE_INFINITY;
+        const aTime = a.actionableTime ?? Number.POSITIVE_INFINITY;
+        const bTime = b.actionableTime ?? Number.POSITIVE_INFINITY;
         if (aTime !== bTime) return aTime - bTime;
 
         const aName = (a.name ?? a.company ?? a.id).toLowerCase();
@@ -623,39 +371,44 @@ export default function ClientUnifiedDashboard() {
         return aName.localeCompare(bName);
       })
       .map(({ client }) => client);
-  }, [filteredClients, getPostingSortMeta]);
+  }, [filteredClients]);
 
-  const visibleClients = useMemo(() => {
-    return sortedFilteredClients.slice(0, visibleBatch * CLIENT_BATCH_SIZE);
-  }, [sortedFilteredClients, visibleBatch]);
-  const remainingClients = Math.max(
-    sortedFilteredClients.length - visibleClients.length,
-    0,
+  const total = sortedFilteredClients.length;
+  const totalPages = Math.max(1, Math.ceil(total / pageSize));
+  const currentPage = Math.min(page, totalPages);
+  const offset = (currentPage - 1) * pageSize;
+  const visibleClients = sortedFilteredClients.slice(offset, offset + pageSize);
+
+  const changePage = (next: number) => {
+    setPage(next);
+    resultsRef.current?.scrollIntoView({ block: "start" });
+    resultsRef.current?.focus({ preventScroll: true });
+  };
+
+  const pagination = (
+    <DistributionPagination
+      current={currentPage}
+      pages={totalPages}
+      total={total}
+      size={pageSize}
+      onPage={changePage}
+      onSize={(size) => {
+        setPageSize(size);
+        changePage(1);
+      }}
+    />
   );
-  const hasMoreClients = remainingClients > 0;
-  const nextBatchCount = Math.min(remainingClients, CLIENT_BATCH_SIZE);
-
-  useEffect(() => {
-    setVisibleBatch(1);
-  }, [
-    deferredSearch,
-    packageFilter,
-    dueDateFilter,
-    amFilter,
-    taskCategoryFilter,
-    clients.length,
-  ]);
 
   const handleSearchChange = useCallback((value: string) => {
     setSearch(value);
-    setVisibleBatch(1);
+    setPage(1);
   }, []);
 
   const handlePackageChange = useCallback(
     (value: string) => {
       startFilteringTransition(() => {
         setPackageFilter(value);
-        setVisibleBatch(1);
+        setPage(1);
       });
     },
     [startFilteringTransition],
@@ -665,7 +418,7 @@ export default function ClientUnifiedDashboard() {
     (value: string) => {
       startFilteringTransition(() => {
         setDueDateFilter(value as DueDateFilterKey);
-        setVisibleBatch(1);
+        setPage(1);
       });
     },
     [startFilteringTransition],
@@ -675,7 +428,7 @@ export default function ClientUnifiedDashboard() {
     (value: string) => {
       startFilteringTransition(() => {
         setAmFilter(value);
-        setVisibleBatch(1);
+        setPage(1);
       });
     },
     [startFilteringTransition],
@@ -685,7 +438,7 @@ export default function ClientUnifiedDashboard() {
     (value: TaskCategoryFilterKey) => {
       startFilteringTransition(() => {
         setTaskCategoryFilter(value);
-        setVisibleBatch(1);
+        setPage(1);
       });
     },
     [startFilteringTransition],
@@ -699,13 +452,9 @@ export default function ClientUnifiedDashboard() {
       setDueDateFilter("all");
       setAmFilter("all");
       setTaskCategoryFilter("all");
-      setVisibleBatch(1);
+      setPage(1);
     });
   }, [hasActiveFilters, startFilteringTransition]);
-
-  const handleLoadMoreClients = useCallback(() => {
-    setVisibleBatch((prev) => prev + 1);
-  }, []);
 
   /** ---------- Routes ---------- */
   const openDistribution = (clientId: string) => {
@@ -853,7 +602,7 @@ export default function ClientUnifiedDashboard() {
             </div>
           </CardHeader>
 
-          <CardContent className="p-8">
+          <CardContent className="p-3 sm:p-6 lg:p-8">
             {/* Search + Filters */}
             <div className="mb-8 grid grid-cols-12 gap-3 items-center">
               {/* Search */}
@@ -996,58 +745,13 @@ export default function ClientUnifiedDashboard() {
             </div>
 
             {/* Client Grid */}
-            {isLoading ? (
-              <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
-                {Array.from({ length: 6 }).map((_, index) => (
-                  <Card
-                    key={`skeleton-${index}`}
-                    className="border-2 border-slate-200 bg-linear-to-br from-white to-slate-50/50 rounded-2xl overflow-hidden dark:border-border dark:from-card dark:to-background/50"
-                  >
-                    <CardContent className="p-6">
-                      {/* Identity Skeleton */}
-                      <div className="flex items-start gap-4 mb-4">
-                        <Skeleton className="h-16 w-16 rounded-full" />
-                        <div className="flex-1 min-w-0 space-y-2">
-                          <Skeleton className="h-5 w-32" />
-                          <Skeleton className="h-4 w-40" />
-                          <Skeleton className="h-3 w-48" />
-                        </div>
-                      </div>
-
-                      {/* Status & Package Skeleton */}
-                      <div className="space-y-3 mb-4">
-                        <Skeleton className="h-6 w-48 rounded-full" />
-                        <div className="flex flex-wrap gap-2">
-                          <Skeleton className="h-6 w-20 rounded-full" />
-                          <Skeleton className="h-6 w-24 rounded-full" />
-                          <Skeleton className="h-6 w-28 rounded-full" />
-                        </div>
-                      </div>
-
-                      {/* Progress Bars Skeleton */}
-                      <div className="mb-4 space-y-3">
-                        <div className="flex items-center justify-between">
-                          <Skeleton className="h-4 w-32" />
-                          <Skeleton className="h-4 w-16" />
-                        </div>
-                        <div className="flex flex-wrap gap-1 mb-2">
-                          <Skeleton className="h-6 w-24 rounded-full" />
-                          <Skeleton className="h-6 w-24 rounded-full" />
-                          <Skeleton className="h-6 w-24 rounded-full" />
-                        </div>
-                        <Skeleton className="h-2 w-full rounded-full" />
-                        <Skeleton className="h-3 w-24 ml-auto" />
-                      </div>
-
-                      {/* Buttons Skeleton */}
-                      <div className="mt-6 flex flex-col sm:flex-row gap-2">
-                        <Skeleton className="h-11 flex-1 rounded-xl" />
-                        <Skeleton className="h-11 flex-1 rounded-xl" />
-                      </div>
-                    </CardContent>
-                  </Card>
-                ))}
+            {error && !data ? (
+              <div role="alert" className="space-y-3 py-12 text-center">
+                <p>Could not load clients.</p>
+                <Button variant="outline" onClick={() => mutate()}>Try again</Button>
               </div>
+            ) : isLoading ? (
+              <ClientGridSkeleton />
             ) : sortedFilteredClients.length === 0 ? (
               <div className="text-center py-16">
                 <Users className="h-16 w-16 mx-auto mb-6 text-slate-400 dark:text-muted-foreground" />
@@ -1061,7 +765,8 @@ export default function ClientUnifiedDashboard() {
                 </p>
               </div>
             ) : (
-              <div className="space-y-6">
+              <div ref={resultsRef} tabIndex={-1} className="scroll-mt-20 space-y-5 outline-none">
+                {pagination}
                 <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
                   {visibleClients.map((client) => {
                     const t = client.taskStats;
@@ -1080,7 +785,9 @@ export default function ClientUnifiedDashboard() {
                             <Avatar className="h-16 w-16 ring-4 ring-slate-200 group-hover:ring-indigo-300 transition-all duration-300 shadow-lg dark:ring-border">
                               {client.avatar ? (
                                 <AvatarImage
-                                  src={client.avatar || "/placeholder.svg"}
+                                  loading="lazy"
+                                  decoding="async"
+                                  src={client.avatar}
                                   alt={client.name || "Client"}
                                 />
                               ) : null}
@@ -1431,25 +1138,7 @@ export default function ClientUnifiedDashboard() {
                     );
                   })}
                 </div>
-                {hasMoreClients && (
-                  <div className="flex flex-col items-center gap-2 rounded-2xl border border-dashed border-indigo-200/70 bg-white/80 p-4 text-center dark:border-indigo-800/70 dark:bg-card/80">
-                    <p className="text-sm text-slate-600 dark:text-muted-foreground">
-                      Showing {visibleClients.length} of{" "}
-                      {filteredClients.length} clients
-                    </p>
-                    <Button
-                      variant="outline"
-                      onClick={handleLoadMoreClients}
-                      className="rounded-full px-6 shadow-sm"
-                      aria-busy={isFilteringPending}
-                    >
-                      {/* OPTIMIZATION (virtual batching control): avoid rendering hundreds of cards at once, let users opt-in for more */}
-                      Load {nextBatchCount} more client
-                      {nextBatchCount !== 1 ? "s" : ""}{" "}
-                      {remainingClients > 0 && `(${remainingClients} left)`}
-                    </Button>
-                  </div>
-                )}
+                {totalPages > 1 && pagination}
               </div>
             )}
           </CardContent>

@@ -490,31 +490,29 @@ export default function TaskList({
       ? sortWithInProgressFirst(rawTabTasks)
       : rawTabTasks;
 
-    // Then apply pinned timer logic
+    // A running timer stays first even when its task becomes overdue.
+    const runningTask = timerState?.isRunning
+      ? baseSorted.find((task) => task.id === timerState.taskId)
+      : undefined;
     const pinnedTaskId =
-      pinnedTask?.id ?? timerState?.taskId ?? pausedTimer?.taskId ?? null;
-    const resolvedPinned =
-      (pinnedTaskId &&
-        (baseSorted.find((t) => t.id === pinnedTaskId) ??
-          tasks.find((t) => t.id === pinnedTaskId) ??
-          pinnedTask)) ||
-      null;
-
-    // Only include pinned task if it belongs to the current tab
-    const shouldIncludePinned =
-      resolvedPinned && baseSorted.some((t) => t.id === resolvedPinned.id);
-    const unpinnedTasks = shouldIncludePinned
-      ? baseSorted.filter((t) => t.id !== resolvedPinned.id)
-      : baseSorted;
-    // Under All Status, keep non-progress pinned tasks behind every in-progress
-    // task. For an individual status filter, retain the existing pin-to-top behavior.
-    const canPinToTop =
-      statusFilter !== "all" ||
-      Boolean(resolvedPinned && isInProgressTask(resolvedPinned));
-    return shouldIncludePinned && resolvedPinned && canPinToTop
-      ? [resolvedPinned, ...unpinnedTasks]
-      : baseSorted;
-  }, [rawTabTasks, pinnedTask, timerState, pausedTimer, tasks, statusFilter]);
+      pinnedTask?.id ?? timerState?.taskId ?? pausedTimer?.taskId;
+    const firstTask =
+      runningTask ?? baseSorted.find((task) => task.id === pinnedTaskId);
+    if (
+      !firstTask ||
+      (!runningTask && statusFilter === "all" && !isInProgressTask(firstTask))
+    ) {
+      return baseSorted;
+    }
+    return [firstTask, ...baseSorted.filter((task) => task.id !== firstTask.id)];
+  }, [
+    rawTabTasks,
+    pinnedTask?.id,
+    timerState?.isRunning,
+    timerState?.taskId,
+    pausedTimer?.taskId,
+    statusFilter,
+  ]);
 
   // Step 3: Paginate after sorting
   const totalPages = Math.ceil(sortedTasks.length / pageSize);

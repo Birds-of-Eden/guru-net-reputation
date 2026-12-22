@@ -1,11 +1,12 @@
 "use client";
-import * as React from "react";
-import { useState, useMemo } from "react";
+import useSWR from "swr";
+import { useState, useEffect, useMemo } from "react";
 
 export type TaskHistoryRow = {
   id: string;
   name: string;
   clientName: string;
+  agentName: string;
   status: string;
   date: string; // ISO
   performanceRating: string | number | null; // ← raw value from API
@@ -98,22 +99,39 @@ function qcScoreBar(score: number | null) {
 
 // --- Component ---
 
-export default function TaskHistory({ rows }: { rows: TaskHistoryRow[] }) {
+type HistoryResult = {
+  rows: TaskHistoryRow[];
+  page: number;
+  total: number;
+  averages: Pick<TaskHistoryRow, "idealDurationMinutes" | "actualDurationMinutes" | "qcTotalScore">;
+};
+
+const pageSize = 25;
+
+async function loadHistory(url: string): Promise<HistoryResult> {
+  const response = await fetch(url, { cache: "no-store" });
+  if (response.status === 403) throw new Error("You cannot view this agent's history.");
+  if (response.status === 401 || response.redirected) throw new Error("Please sign in again.");
+  if (!response.ok) throw new Error("Could not load task history.");
+  return response.json();
+}
+
+export default function TaskHistory({ agentId }: { agentId: string }) {
+  const [page, setPage] = useState(1);
+  const [query, setQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<string>("qc_approved,completed");
   const [taskNameFilter, setTaskNameFilter] = useState<string>("");
-  const [dateRangeFilter, setDateRangeFilter] = useState<string>("today");
+  const [dateRangeFilter, setDateRangeFilter] = useState<string>("all");
   const [isFilterOpen, setIsFilterOpen] = useState<boolean>(true);
 
-  // Unique statuses for filter options
-  const statusOptions = useMemo(() => {
-    // Include all unique statuses from the data, even if they aren't in the default filter
-    const statuses = Array.from(new Set(rows.map(row => row.status)));
-    return statuses.map(status => ({
-      value: status,
-      label: status.replaceAll("_", " "),
-      count: rows.filter(row => row.status === status).length
-    })).sort((a, b) => b.count - a.count); // Sort by count descending
-  }, [rows]);
+  useEffect(() => {
+    if (query === taskNameFilter.trim()) return;
+    const timeout = setTimeout(() => {
+      setQuery(taskNameFilter.trim());
+      setPage(1);
+    }, 250);
+    return () => clearTimeout(timeout);
+  }, [taskNameFilter, query]);
 
   // Date ranges - Keep logic, maybe add 'all' to getDateRange structure for cleaner access
   const getDateRange = useMemo(() => {
@@ -127,7 +145,7 @@ export default function TaskHistory({ rows }: { rows: TaskHistoryRow[] }) {
     lastWeek.setDate(lastWeek.getDate() - 7);
 
     const lastMonth = new Date(today);
-    lastMonth.setMonth(lastMonth.getMonth() - 1);
+    lastMonth.setDate(today.getDate() - 29);
 
     const lastYear = new Date(today);
     lastYear.setFullYear(lastYear.getFullYear() - 1);
@@ -146,67 +164,41 @@ export default function TaskHistory({ rows }: { rows: TaskHistoryRow[] }) {
     return (
       taskNameFilter !== "" ||
       statusFilter !== "qc_approved,completed" ||
-      dateRangeFilter !== "today"
+      dateRangeFilter !== "all"
     );
   }, [taskNameFilter, statusFilter, dateRangeFilter]);
 
   const clearAllFilters = () => {
+    setPage(1);
     setTaskNameFilter("");
     setStatusFilter("qc_approved,completed");
-    setDateRangeFilter("today");
+    setDateRangeFilter("all");
   };
 
-  // Filter rows
-  const filteredRows = useMemo(() => {
-    let filtered = rows;
+  const params = new URLSearchParams({
+    page: String(page),
+    limit: String(pageSize),
+    status: statusFilter,
+    q: query,
+  });
+  if (dateRangeFilter !== "all") {
+    const range = getDateRange[dateRangeFilter as keyof typeof getDateRange];
+    params.set("start", range.start.toISOString());
+    params.set("end", range.end.toISOString());
+  }
 
-    if (statusFilter) {
-      const statuses = statusFilter.split(',');
-      // Only filter if statusFilter isn't empty string (which means 'All Statuses' was selected, which we'll map to empty string or handle differently if needed. Here, we check against default/non-empty)
-      if (statusFilter.length > 0) {
-        filtered = filtered.filter(row => statuses.includes(row.status));
-      }
-    }
-
-    if (taskNameFilter) {
-      const searchTerm = taskNameFilter.toLowerCase();
-      filtered = filtered.filter(row =>
-        row.name.toLowerCase().includes(searchTerm)
-      );
-    }
-
-    if (dateRangeFilter && dateRangeFilter !== "all") {
-      const range = getDateRange[dateRangeFilter as keyof typeof getDateRange];
-      if (range) {
-        filtered = filtered.filter(row => {
-          const rowDate = new Date(row.date);
-          return rowDate >= range.start && rowDate < range.end;
-        });
-      }
-    } else if (dateRangeFilter === "all") {
-        // If 'all' is selected, no date filtering is applied based on the above logic.
-    }
-
-
-    return filtered;
-  }, [rows, statusFilter, taskNameFilter, dateRangeFilter, getDateRange]);
-
-  // Stats - Enhanced logic for averages
-  const total = filteredRows.length;
-
-  // Avg QC Total Score
-  const qcScores = filteredRows.filter(r => r.qcTotalScore != null);
-  const avgQc = qcScores.length
-    ? qcScores.reduce((s, r) => s + (r.qcTotalScore || 0), 0) / qcScores.length
-    : null; // Use null for no data, not 0, for better display logic
-
-  const ideals = filteredRows.filter(r => r.idealDurationMinutes != null);
-  const avgIdeal = ideals.length ?
-    ideals.reduce((s, r) => s + (r.idealDurationMinutes || 0), 0) / ideals.length : null;
-
-  const actuals = filteredRows.filter(r => r.actualDurationMinutes != null);
-  const avgActual = actuals.length ?
-    actuals.reduce((s, r) => s + (r.actualDurationMinutes || 0), 0) / actuals.length : null;
+  const { data, error, isLoading, mutate } = useSWR(
+    "/api/tasks/history/" + encodeURIComponent(agentId) + "?" + params,
+    loadHistory,
+    { shouldRetryOnError: false },
+  );
+  const rows = data?.rows ?? [];
+  const total = data?.total ?? 0;
+  const current = data?.page ?? page;
+  const pages = Math.max(1, Math.ceil(total / pageSize));
+  const avgQc = data?.averages.qcTotalScore ?? null;
+  const avgIdeal = data?.averages.idealDurationMinutes ?? null;
+  const avgActual = data?.averages.actualDurationMinutes ?? null;
 
   const efficiency = (avgIdeal !== null && avgActual !== null && avgActual > 0) ?
     Math.min(100, (avgIdeal / avgActual) * 100) : 0;
@@ -284,7 +276,7 @@ export default function TaskHistory({ rows }: { rows: TaskHistoryRow[] }) {
             {/* Task Name Search */}
             <div>
               <label htmlFor="taskNameFilter" className="block text-sm font-medium text-gray-700 mb-2 dark:text-foreground">
-                Task Name Keywords
+                Search history
               </label>
               <div className="relative rounded-lg shadow-sm">
                 <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
@@ -297,7 +289,7 @@ export default function TaskHistory({ rows }: { rows: TaskHistoryRow[] }) {
                   id="taskNameFilter"
                   value={taskNameFilter}
                   onChange={(e) => setTaskNameFilter(e.target.value)}
-                  placeholder="e.g., 'Facebook Task'"
+                  placeholder="Task, client or agent"
                   className="block w-full pl-10 pr-10 py-2.5 text-sm border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 transition-colors dark:border-border"
                 />
                 {taskNameFilter && (
@@ -322,13 +314,12 @@ export default function TaskHistory({ rows }: { rows: TaskHistoryRow[] }) {
                 <select
                   id="statusFilter"
                   value={statusFilter}
-                  onChange={(e) => setStatusFilter(e.target.value)}
+                  onChange={(e) => { setPage(1); setStatusFilter(e.target.value); }}
                   className="block w-full py-2.5 pl-3 pr-10 text-sm border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 appearance-none bg-white shadow-sm transition-colors cursor-pointer dark:border-border dark:bg-card"
                 >
-                  <option value="qc_approved,completed">Default: QC Approved & Completed</option>
+                  <option value="qc_approved,completed">QC Approved & Completed</option>
                   <option value="qc_approved">QC Approved Only</option>
                   <option value="completed">Completed Only</option>
-                  <option value="">All Statuses</option>
                 </select>
                 <div className="pointer-events-none absolute inset-y-0 right-0 flex items-center pr-3">
                   <svg className="h-5 w-5 text-gray-400 dark:text-muted-foreground" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -347,7 +338,7 @@ export default function TaskHistory({ rows }: { rows: TaskHistoryRow[] }) {
                 <select
                   id="dateRangeFilter"
                   value={dateRangeFilter}
-                  onChange={(e) => setDateRangeFilter(e.target.value)}
+                  onChange={(e) => { setPage(1); setDateRangeFilter(e.target.value); }}
                   className="block w-full py-2.5 pl-3 pr-10 text-sm border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 appearance-none bg-white shadow-sm transition-colors cursor-pointer dark:border-border dark:bg-card"
                 >
                   <option value="today">Today</option>
@@ -385,14 +376,15 @@ export default function TaskHistory({ rows }: { rows: TaskHistoryRow[] }) {
                 )}
 
                 {statusFilter.split(',').filter(s => s).map(status => {
-                  const statusLabel = statusOptions.find(opt => opt.value === status)?.label || status;
+                  const statusLabel = status.replaceAll("_", " ");
                   return (
                     <span key={status} className="inline-flex items-center px-3 py-1.5 rounded-lg text-xs font-medium bg-purple-50 text-purple-700 border border-purple-200 transition-colors dark:bg-purple-950/40 dark:text-purple-300 dark:border-purple-800">
                       Status: {statusLabel.replaceAll("_", " ")}
                       <button
                         onClick={() => {
                           const newStatuses = statusFilter.split(',').filter(s => s !== status);
-                          setStatusFilter(newStatuses.join(','));
+                          setPage(1);
+                          setStatusFilter(newStatuses.join(',') || "qc_approved,completed");
                         }}
                         className="ml-2 rounded-full shrink-0 flex items-center justify-center text-purple-400 hover:bg-purple-200 hover:text-purple-600 focus:outline-none transition-colors dark:hover:bg-purple-800/50 dark:hover:text-purple-400"
                       >
@@ -404,11 +396,11 @@ export default function TaskHistory({ rows }: { rows: TaskHistoryRow[] }) {
                   );
                 })}
 
-                {dateRangeFilter && dateRangeFilter !== "today" && (
+                {dateRangeFilter && dateRangeFilter !== "all" && (
                   <span className="inline-flex items-center px-3 py-1.5 rounded-lg text-xs font-medium bg-amber-50 text-amber-700 border border-amber-200 transition-colors dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800">
                     Time: {formatRangeDisplay(dateRangeFilter)}
                     <button
-                      onClick={() => setDateRangeFilter("today")}
+                      onClick={() => { setPage(1); setDateRangeFilter("all"); }}
                       className="ml-2 rounded-full shrink-0 flex items-center justify-center text-amber-400 hover:bg-amber-200 hover:text-amber-600 focus:outline-none transition-colors dark:hover:bg-amber-800/50 dark:hover:text-amber-400"
                     >
                       <svg className="h-3 w-3" stroke="currentColor" fill="none" viewBox="0 0 8 8">
@@ -496,7 +488,7 @@ export default function TaskHistory({ rows }: { rows: TaskHistoryRow[] }) {
           <thead className="bg-gray-100 sticky top-0 z-10 dark:bg-muted">
             <tr>
               <th scope="col" className="px-6 py-3 text-left text-xs font-bold text-gray-600 uppercase tracking-wider w-[25%] dark:text-muted-foreground">
-                Task & Client
+                Task & Agent
               </th>
               <th scope="col" className="px-6 py-3 text-left text-xs font-bold text-gray-600 uppercase tracking-wider hidden sm:table-cell w-[15%] dark:text-muted-foreground">
                 Client
@@ -525,7 +517,16 @@ export default function TaskHistory({ rows }: { rows: TaskHistoryRow[] }) {
             </tr>
           </thead>
           <tbody className="bg-white divide-y divide-gray-100 dark:bg-card dark:divide-border">
-            {filteredRows.length === 0 ? (
+            {error ? (
+              <tr>
+                <td colSpan={9} role="alert" className="py-10 text-center">
+                  {error.message}
+                  <button className="ml-3 font-semibold text-indigo-600" onClick={() => mutate()}>Try again</button>
+                </td>
+              </tr>
+            ) : isLoading ? (
+              <tr><td colSpan={9} role="status" className="py-10 text-center">Loading task history…</td></tr>
+            ) : rows.length === 0 ? (
               <tr>
                 <td colSpan={9} className="px-6 py-10 text-center">
                   <div className="flex flex-col items-center justify-center text-gray-400 dark:text-muted-foreground">
@@ -546,11 +547,12 @@ export default function TaskHistory({ rows }: { rows: TaskHistoryRow[] }) {
                 </td>
               </tr>
             ) : (
-              filteredRows.map((r) => (
+              rows.map((r) => (
                 <tr key={r.id} className="hover:bg-gray-50 transition-colors duration-150 dark:hover:bg-muted/40">
                   {/* Task & Client */}
                   <td className="px-6 py-3">
                     <div className="font-semibold text-gray-900 dark:text-foreground">{truncateText(sanitizeHtml(r.name))}</div>
+                    <div className="text-xs text-muted-foreground">{r.agentName}</div>
                     <div className="text-xs text-gray-500 mt-0.5 sm:hidden dark:text-muted-foreground">{r.clientName}</div>
                   </td>
                   {/* Client (Desktop) */}
@@ -607,9 +609,18 @@ export default function TaskHistory({ rows }: { rows: TaskHistoryRow[] }) {
           <span className="text-green-700 font-medium dark:text-green-300">− Time Saved</span>
           <span className="text-red-700 font-medium dark:text-red-300">/ Overdue</span>
         </div>
-        <div>
-          Displaying <strong className="text-gray-700 dark:text-foreground">{filteredRows.length}</strong> of <span className="font-medium">{rows.length}</span> tasks.
-        </div>
+        {total > 0 && (
+          <nav aria-label="History pages" className="flex items-center gap-3">
+            <span aria-live="polite">
+              {(current - 1) * pageSize + 1}–{(current - 1) * pageSize + rows.length} of {total} tasks
+            </span>
+            <button className="rounded-md border px-3 py-2 disabled:opacity-40" disabled={current <= 1}
+              onClick={() => setPage(current - 1)}>Previous</button>
+            <span>Page {current} of {pages}</span>
+            <button className="rounded-md border px-3 py-2 disabled:opacity-40" disabled={current >= pages}
+              onClick={() => setPage(current + 1)}>Next</button>
+          </nav>
+        )}
       </div>
     </div>
   );

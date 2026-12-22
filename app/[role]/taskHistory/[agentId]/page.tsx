@@ -1,17 +1,6 @@
-import TaskHistory, { type TaskHistoryRow } from "@/components/client-tasks-view/TaskHistory";
+import TaskHistory from "@/components/client-tasks-view/TaskHistory";
 
 export default async function Page({ params }: { params: Promise<{ agentId: string }> }) {
   const { agentId } = await params;
-
-  const res = await fetch(
-    `${process.env.NEXT_PUBLIC_BASE_PATH ?? ""}/api/tasks/history/${agentId}`,
-    { cache: "no-store" }
-  );
-
-  if (!res.ok) {
-    return <TaskHistory rows={[]} />;
-  }
-
-  const rows = (await res.json()) as TaskHistoryRow[];
-  return <TaskHistory rows={rows} />;
+  return <TaskHistory agentId={agentId} />;
 }

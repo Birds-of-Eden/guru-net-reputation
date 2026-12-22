@@ -5,6 +5,7 @@ import { type NextRequest, NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import { ClientNameError, createNamedClient } from "@/lib/api/clients/name";
 import { tasksWithoutRemovedAssets } from "@/lib/template-site-assets";
+import { distributionStats } from "./distribution-stats";
 
 const ASSET_CREATION_TYPES = new Set([
   "social_site",
@@ -45,6 +46,12 @@ export async function GET(req: Request) {
   }
 
   const clientIds = clients.map((c) => c.id);
+  if (searchParams.get("view") === "distribution") {
+    const stats = await distributionStats(clientIds);
+    return NextResponse.json({
+      clients: clients.map((client) => ({ ...client, ...stats.get(client.id) })),
+    });
+  }
 
   // OPTIMIZATION: select plain foreign keys and resolve them from small lookup
   // tables, instead of letting Prisma resolve 2-3 relations for every task row
