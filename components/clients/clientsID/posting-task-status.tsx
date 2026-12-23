@@ -1,233 +1,77 @@
-// components/clients/clientsID/posting-task-status.tsx
-//lint error
 "use client";
 
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
-import { Rocket, AlertTriangle, CheckCircle, Loader } from "lucide-react";
-import { PostingTaskGenerator } from "./posting-task-generator";
+import { CheckCircle, Loader } from "lucide-react";
+import { PostingTaskGenerator, type PostingPreview } from "./posting-task-generator";
 
-interface PostingTaskStatusProps {
+interface Props {
   qcTaskId: string;
-  qcTaskName: string;
   assetName: string;
-  assignmentId: string;
   clientName: string;
-  templateSiteAssetId?: number;
-  isCompleted: boolean;
 }
 
-export function PostingTaskStatus({
-  qcTaskId,
-  qcTaskName,
-  assetName,
-  assignmentId,
-  clientName,
-  templateSiteAssetId,
-  isCompleted,
-}: PostingTaskStatusProps) {
-  const [loading, setLoading] = useState(true);
-  const [postingTasks, setPostingTasks] = useState<any[]>([]);
-  const [settings, setSettings] = useState<any>(null);
+export function PostingTaskStatus({ qcTaskId, assetName, clientName }: Props) {
+  const [data, setData] = useState<{ preview: PostingPreview; message: string } | null>(null);
+  const [error, setError] = useState("");
   const [refreshKey, setRefreshKey] = useState(0);
+  const endpoint = `/api/tasks/${qcTaskId}/trigger-posting`;
 
   useEffect(() => {
-    if (!isCompleted) {
-      setLoading(false);
-      return;
-    }
+    const controller = new AbortController();
+    setData(null);
+    setError("");
+    fetch(endpoint, { signal: controller.signal, cache: "no-store" })
+      .then(async response => {
+        const result = await response.json();
+        if (controller.signal.aborted) return;
+        if ([403, 404, 409].includes(response.status)) return setError("denied");
+        if (!response.ok) throw new Error(result.message);
+        setData(result);
+      })
+      .catch(err => {
+        if (!controller.signal.aborted) setError(err.message || "Unable to load posting tasks");
+      });
+    return () => controller.abort();
+  }, [endpoint, refreshKey]);
 
-    const fetchPostingTasks = async () => {
-      try {
-        setLoading(true);
-        // Fetch posting tasks related to this asset
-        const response = await fetch(`/api/assignments/${assignmentId}`);
-        const data = await response.json();
+  const refresh = () => setRefreshKey(key => key + 1);
+  if (error === "denied") return null;
+  if (error) return (
+    <div className="text-xs text-destructive">
+      {error} <Button variant="link" size="sm" onClick={refresh}>Retry</Button>
+    </div>
+  );
+  if (!data) return <Loader className="size-4 animate-spin" aria-label="Loading posting tasks" />;
 
-        if (response.ok) {
-          // Filter posting tasks for this asset
-          // 🆕 Look for Social Activity and Blog Posting categories (same as regular system)
-          let posting;
-          if (templateSiteAssetId) {
-            // Filter by specific asset
-            posting = (data.tasks || []).filter(
-              (t: any) =>
-                t.templateSiteAssetId === templateSiteAssetId &&
-                (t.category?.name === "Social Activity" ||
-                  t.category?.name === "Blog Posting" ||
-                  t.category?.name?.toLowerCase().includes("posting"))
-            );
-          } else {
-            // If no templateSiteAssetId, show all posting tasks
-            posting = (data.tasks || []).filter(
-              (t: any) =>
-                t.category?.name === "Social Activity" ||
-                t.category?.name === "Blog Posting" ||
-                t.category?.name?.toLowerCase().includes("posting")
-            );
-          }
-          setPostingTasks(posting);
-
-          // Get asset settings
-          const setting = templateSiteAssetId
-            ? (data.siteAssetSettings || []).find(
-                (s: any) => s.templateSiteAssetId === templateSiteAssetId
-              )
-            : null;
-          setSettings(setting);
-        }
-      } catch (error) {
-        console.error("Error fetching posting tasks:", error);
-      } finally {
-        setLoading(false);
-      }
-    };
-
-    fetchPostingTasks();
-  }, [isCompleted, assignmentId, templateSiteAssetId, refreshKey]);
-
-  const handleSuccess = () => {
-    // Refresh posting tasks after generation
-    setRefreshKey((prev) => prev + 1);
-  };
-
-  // Don't show if QC not completed yet
-  if (!isCompleted) {
-    return null;
-  }
-
-  if (loading) {
-    return (
-      <div className="flex items-center gap-2 p-3 bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800 rounded-lg">
-        <Loader className="h-4 w-4 animate-spin text-blue-500" />
-        <span className="text-sm text-blue-700 dark:text-blue-300">
-          Loading posting tasks status...
-        </span>
-      </div>
-    );
-  }
-
-  const hasPostingTasks = postingTasks.length > 0;
-  const completedPosting = postingTasks.filter(
-    (t) => t.status?.toLowerCase() === "completed"
-  ).length;
-  const inProgressPosting = postingTasks.filter((t) =>
-    ["in_progress", "in-progress"].includes(t.status?.toLowerCase())
-  ).length;
-  const pendingPosting = postingTasks.filter(
-    (t) => t.status?.toLowerCase() === "pending"
-  ).length;
-
-  const recommendedFrequency =
-    settings?.requiredFrequency ||
-    settings?.templateSiteAsset?.defaultPostingFrequency ||
-    4;
-
-  if (!hasPostingTasks) {
-    // No posting tasks yet - show warning and generate button
-    return (
-      <div className="space-y-3 p-4 bg-yellow-50 dark:bg-yellow-900/20 border border-yellow-200 dark:border-yellow-800 rounded-lg">
-        <div className="flex items-start gap-3">
-          <AlertTriangle className="h-5 w-5 text-yellow-600 dark:text-yellow-400 mt-0.5 shrink-0" />
-          <div className="flex-1 space-y-2">
-            <p className="text-sm font-semibold text-yellow-800 dark:text-yellow-300">
-              No Posting Tasks Generated
-            </p>
-            <div className="text-xs text-yellow-700 dark:text-yellow-400 space-y-1">
-              <p>✓ QC approved and ready for posting</p>
-              <p>
-                • Recommended: {recommendedFrequency} posting tasks/month
-                {settings?.requiredFrequency && (
-                  <span className="ml-1 text-blue-600 dark:text-blue-400">
-                    ⚡ Client Override
-                  </span>
-                )}
-              </p>
-            </div>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-2">
-          <PostingTaskGenerator
-            taskId={qcTaskId}
-            assetName={assetName}
-            clientId={assignmentId}
-            clientName={clientName}
-            defaultFrequency={recommendedFrequency}
-            onSuccess={handleSuccess}
-          />
-          <p className="text-xs text-yellow-600 dark:text-yellow-400">
-            Generate posting tasks manually
-          </p>
-        </div>
-      </div>
-    );
-  }
-
-  // Has posting tasks - show status summary
+  const { existing, tasks, category, requiredFrequency, postingCycle } = data.preview;
+  if (!existing.length && !tasks.length) return null;
+  const done = existing.filter(t => ["completed", "qc_approved", "data_entered"].includes(t.status)).length;
   return (
-    <div className="space-y-3 p-4 bg-green-50 dark:bg-green-900/20 border border-green-200 dark:border-green-800 rounded-lg">
-      <div className="flex items-start gap-3">
-        <CheckCircle className="h-5 w-5 text-green-600 dark:text-green-400 mt-0.5 shrink-0" />
-        <div className="flex-1 space-y-2">
-          <p className="text-sm font-semibold text-green-800 dark:text-green-300">
-            Posting Tasks Generated ({postingTasks.length})
-          </p>
-          <div className="flex flex-wrap gap-2">
-            {completedPosting > 0 && (
-              <Badge className="bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200">
-                ✓ {completedPosting} completed
-              </Badge>
-            )}
-            {inProgressPosting > 0 && (
-              <Badge className="bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-200">
-                ⏳ {inProgressPosting} in progress
-              </Badge>
-            )}
-            {pendingPosting > 0 && (
-              <Badge className="bg-yellow-100 text-yellow-800 dark:bg-yellow-900 dark:text-yellow-200">
-                📝 {pendingPosting} pending
-              </Badge>
-            )}
-          </div>
-
-          {/* Show list of posting tasks */}
-          <div className="mt-2 space-y-1 max-h-32 overflow-y-auto">
-            {postingTasks.slice(0, 5).map((task) => (
-              <div
-                key={task.id}
-                className="flex items-center justify-between text-xs py-1 px-2 bg-white dark:bg-green-900/30 rounded border border-green-200 dark:border-green-800"
-              >
-                <span className="font-medium truncate">{task.name}</span>
-                <span className="text-green-600 dark:text-green-400 capitalize ml-2 shrink-0">
-                  {task.status?.replace(/_/g, " ")}
-                </span>
-              </div>
+    <div className="space-y-2 rounded-lg border bg-muted/30 p-3 text-xs">
+      {existing.length > 0 && (
+        <details>
+          <summary className="cursor-pointer font-semibold text-green-700 dark:text-green-400">
+            <CheckCircle className="mr-1 inline size-4" />
+            {category} · Already created ({existing.length}) · {done} completed
+          </summary>
+          <ul className="mt-2 max-h-32 overflow-y-auto">
+            {existing.map(task => (
+              <li key={task.id} className="flex justify-between gap-2 py-1">
+                {task.name} <span className="capitalize">{task.status.replace(/_/g, " ")}</span>
+              </li>
             ))}
-            {postingTasks.length > 5 && (
-              <p className="text-xs text-green-600 dark:text-green-400 text-center py-1">
-                +{postingTasks.length - 5} more tasks
-              </p>
-            )}
-          </div>
-        </div>
-      </div>
-
-      {/* Option to generate more if needed */}
-      <div className="flex items-center gap-2 pt-2 border-t border-green-200 dark:border-green-800">
-        <PostingTaskGenerator
-          taskId={qcTaskId}
-          assetName={assetName}
-          clientId={assignmentId}
-          clientName={clientName}
-          defaultFrequency={recommendedFrequency}
-          onSuccess={handleSuccess}
-        />
-        <p className="text-xs text-green-600 dark:text-green-400">
-          Generate additional posting tasks if needed
-        </p>
-      </div>
+          </ul>
+        </details>
+      )}
+      {!existing.length && tasks.length > 0 && (
+        <>
+          <p>{category} · {postingCycle} · {requiredFrequency} per active month</p>
+          <p>{tasks.length} remaining · Package months {tasks[0].month}–{tasks[tasks.length - 1].month}</p>
+          <PostingTaskGenerator endpoint={endpoint} assetName={assetName} clientName={clientName}
+            preview={data.preview} onSuccess={refresh} />
+        </>
+      )}
     </div>
   );
 }

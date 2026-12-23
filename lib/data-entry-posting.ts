@@ -170,3 +170,79 @@ export function occupiedSlots(slots: Slot[], rows: Existing[], window: Window, s
   }
   return occupied;
 }
+
+type ReviewedRow = Existing & {
+  status: string;
+  name: string;
+  templateSiteAssetId: number | null;
+  task_field_03: number | null;
+  completionLink: string | null;
+  notes: string | null;
+  category: { name: string } | null;
+};
+
+// Keep the package's original period IDs, offsets and sequence numbers. A
+// category can finish ahead of the calendar, but pending future rows don't
+// advance it. Multiple sites and occurrences share a single period.
+export function reviewedPlan(
+  site: Site & { src: { name?: string; completionLink: string | null } },
+  window: Window, rows: ReviewedRow[], now: Date,
+) {
+  const today = day(now);
+  const fixed = milestones.has(site.category);
+  const periodIndex = (key: string) => Number(key.slice(key.lastIndexOf(":") + 1));
+  const current = Math.max(0, periodIndex(periodOf(today, window, fixed)));
+  const closed = new Map<number, boolean>();
+  const existing: ReviewedRow[] = [];
+  const base = (name: string) => name.replace(/\s*-\s*\d+\s*$/, "").trim();
+  const sourceName = base(site.src.name ?? "");
+  for (const row of rows) {
+    if (row.id.startsWith(COMMUNICATION_PREFIX)) continue;
+    // A cancelled canonical ID still occupies its unique database key.
+    if (row.status === "cancelled" && !row.id.startsWith(POST_PREFIX)) continue;
+    const generated = row.id.startsWith(POST_PREFIX) || row.id.startsWith("task_dem_");
+    const sameCategory = row.category?.name === site.category;
+    if (!generated && !(sameCategory && (
+      ["Blog Posting", "Social Activity"].includes(site.category) ||
+      row.notes?.startsWith("[AUTO-GENERATED] Posting ") ||
+      (!row.templateSiteAssetId && /-\s*\d+$/.test(row.name))
+    ))) continue;
+    const stored = row.id.startsWith(POST_PREFIX) ? row.task_field_01 : null;
+    if (stored && !stored.startsWith(window.key + ":")) continue;
+    if (!stored && row.dueDate && (row.dueDate < window.origin || day(row.dueDate) > window.end)) continue;
+
+    const assetId = row.templateSiteAssetId ?? (generated ? row.task_field_03 : null);
+    // Distribution's legacy rows have neither an asset FK nor a period.
+    // A conflicting link takes precedence over a matching task name.
+    const legacyMatch = assetId == null && sameCategory && (
+      row.completionLink && site.src.completionLink
+        ? row.completionLink === site.src.completionLink
+        : sourceName && /-\s*\d+\s*$/.test(row.name) && base(row.name) === sourceName
+    );
+    if (assetId === site.assetId || legacyMatch) {
+      existing.push(row);
+    }
+    if (row.status === "cancelled" || !sameCategory || row.id.startsWith("task_dem_")) continue;
+    const period = stored ?? (row.dueDate && periodOf(row.dueDate, window, fixed));
+    const serial = /-\s*(\d+)$/.exec(row.name);
+    const index = period ? periodIndex(period) : serial ? Number(serial[1]) - 1 : -1;
+    if (index < 0 || index >= window.periods) continue;
+    const done = ["qc_approved", "completed", "data_entered"].includes(row.status);
+    closed.set(index, (closed.get(index) ?? true) && done);
+  }
+  const full = schedule(site, window);
+  const used = occupiedSlots(full, existing.filter(r => !r.id.startsWith("task_dem_")), window, site);
+  const slots: Slot[] = [];
+  for (const slot of full) {
+    const index = periodIndex(slot.period);
+    if (index < current || closed.get(index) || used.has(slot.id)) continue;
+    let due = slot.due;
+    if (due < today) {
+      if (fixed) continue;
+      due = isWeekend(today) ? addWorkingDays(today, 1) : today;
+      if (periodOf(due, window, false) !== slot.period) continue;
+    }
+    if (due <= window.end) slots.push({ ...slot, due });
+  }
+  return { slots, existing };
+}

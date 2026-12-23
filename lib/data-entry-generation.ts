@@ -326,7 +326,7 @@ function communicationLabel(site: Source, base: string) {
 
 type Pending = { category: string; data: Prisma.TaskCreateManyInput };
 
-async function insert(tx: Tx, pending: Pending[], assignedToId: string) {
+async function insert(tx: Tx, pending: Pending[], assignedToId: string | null) {
   if (!pending.length) return [];
   const names = [...new Set(pending.map((p) => p.category))].sort();
   const select = { id: true, name: true } as const;
@@ -446,15 +446,10 @@ export async function lockPostingClient(tx: Tx, clientId: string) {
   }
 }
 
-// The QC generator owns one linked asset for the full package. It must reserve
-// the same slots as dashboard generation, even if the source was renamed.
+// The caller selects unoccupied slots under the shared client lock.
 export async function insertReviewedPostings(
   tx: Tx,
-  actorId: string,
-  ownerId: string,
-  clientName: string | null,
-  site: Site & { type: string; src: { completionLink: string | null } },
-  window: ReturnType<typeof postingWindow>,
+  site: Site,
   slots: Slot[],
   data: (
     slot: Slot,
@@ -464,44 +459,25 @@ export async function insertReviewedPostings(
   >,
 ) {
   const { clientId, assignmentId, assetId, category } = site;
-  const existing = indexHistory(await history(tx, clientId, assignmentId), [
-    site,
-  ]);
-  const used = occupiedSlots(
-    slots,
-    (existing.postings.get(assetId) ?? []).filter(
-      (row) => !row.id.startsWith("task_dem_"),
-    ),
-    window,
-    site,
-  );
-  const pending = slots
-    .filter((s) => !used.has(s.id))
-    .map((slot) => ({
-      category,
-      data: {
-        ...data(slot),
-        id: slot.id,
-        clientId,
-        assignmentId,
-        templateSiteAssetId: assetId,
-        task_field_03: assetId,
-        task_field_01: slot.period,
-        task_field_04: slot.occurrence,
-        dueDate: slot.due,
-        status: "pending" as const,
-        priority: "medium" as const,
-      },
-    }));
-  if (!pending.length) return [];
-  const owner = await activeAgent(tx, ownerId);
-  if (!owner)
-    throw new PostingError(
-      "Assignment Pending. The source assignee is inactive.",
-      409,
-    );
-  const created = await insert(tx, pending, owner.id);
-  await recordAssignments(tx, clientId, clientName, actorId, owner, created);
+  const pending = slots.map((slot) => ({
+    category,
+    data: {
+      ...data(slot),
+      id: slot.id,
+      clientId,
+      assignmentId,
+      templateSiteAssetId: assetId,
+      task_field_03: assetId,
+      task_field_01: slot.period,
+      task_field_04: slot.occurrence,
+      dueDate: slot.due,
+      status: "pending" as const,
+      priority: "medium" as const,
+    },
+  }));
+  // An approved setup task identifies the site, not the posting assignee.
+  // Keep the asset link so dashboard recovery also leaves these for distribution.
+  const created = await insert(tx, pending, null);
   return created.map(({ id, name, dueDate }) => ({ id, name, dueDate }));
 }
 

@@ -1,8 +1,9 @@
 import type { Prisma } from "@prisma/client";
 import prisma from "./prisma";
+import { assignmentAssetHistory } from "./assignment-asset-history";
 import { getAuthUser } from "./getAuthUser";
 import { insertReviewedPostings, lockPostingClient } from "./data-entry-generation";
-import { POST_PREFIX, PostingError, postingWindow, requestedSlots, schedule } from "./data-entry-posting";
+import { POST_PREFIX, PostingError, milestones, postingWindow, reviewedPlan } from "./data-entry-posting";
 import { getPostingFrequency, postingCycleLabel, resolvePostingCycle } from "./posting-cycle";
 import { getDefaultCategoryBySlug } from "./asset-types";
 import { resolveCategoryFromMap } from "./asset-types.server";
@@ -43,7 +44,7 @@ export async function reviewAccess() {
 }
 
 /** Only the explicit per-asset generation action should call this. */
-export async function triggerReviewedAsset(taskId: string, startDate?: string) {
+export async function triggerReviewedAsset(taskId: string, previewOnly: boolean) {
   const actor = await reviewAccess();
   if (!actor.independentReview) throw new PostingError("QC posting access denied", 403);
   const source = await prisma.task.findUnique({
@@ -55,7 +56,7 @@ export async function triggerReviewedAsset(taskId: string, startDate?: string) {
   if (!clientId) throw new PostingError("Task missing client assignment");
 
   return prisma.$transaction(async tx => {
-    await lockPostingClient(tx, clientId);
+    if (!previewOnly) await lockPostingClient(tx, clientId);
     const task = await tx.task.findUnique({
       where: { id: taskId, AND: actor.scope },
       include: {
@@ -69,11 +70,26 @@ export async function triggerReviewedAsset(taskId: string, startDate?: string) {
       },
     });
     if (!task) throw new PostingError("Task unavailable", 404);
-    const { assignment, templateSiteAsset: asset } = task;
+    const { assignment, templateSiteAsset: sourceAsset } = task;
     const client = assignment?.client;
     if (!client || assignment.clientId !== clientId || (task.clientId && task.clientId !== clientId) ||
-        !asset || asset.templateId !== assignment.templateId) {
-      throw new PostingError("Task, client and asset must belong to the same assignment", 409);
+        !sourceAsset || !assignment.templateId) {
+      throw new PostingError("Task unavailable for this assignment", 409);
+    }
+    let asset = sourceAsset;
+    const assetIds = [sourceAsset.id];
+    if (sourceAsset.templateId !== assignment.templateId) {
+      const aliases = await assignmentAssetHistory(tx, assignment.id, assignment.templateId);
+      const currentId = aliases.get(sourceAsset.id);
+      const current = currentId && await tx.templateSiteAsset.findUnique({
+        where: { id: currentId, templateId: assignment.templateId },
+      });
+      if (!current) throw new PostingError("This site is no longer in the current template", 409);
+      asset = current;
+      assetIds.push(current.id);
+      for (const [prior, target] of aliases) {
+        if (target === current.id && prior !== sourceAsset.id) assetIds.push(prior);
+      }
     }
     if (!task.assignedToId || task.status !== "qc_approved" || asset[TEMPLATE_ASSET_REMOVED_FIELD] ||
         task.notes?.startsWith("[AUTO-GENERATED] Posting ") || task.id.startsWith(POST_PREFIX)) {
@@ -90,39 +106,65 @@ export async function triggerReviewedAsset(taskId: string, startDate?: string) {
     }
     const setting = assignment.siteAssetSettings.find(s => s.templateSiteAssetId === asset.id);
     const frequency = getPostingFrequency({
-      required: setting?.requiredFrequency, defaultFreq: asset.defaultPostingFrequency,
+      required: setting?.requiredFrequency, defaultFreq: asset.defaultPostingFrequency ?? (milestones.has(category) ? 1 : 0),
     });
     const cycle = resolvePostingCycle(asset, setting);
     const window = postingWindow({ ...client, startDate: client.startDate ?? task.createdAt });
     const site = { clientId, assignmentId: assignment.id, assetId: asset.id, category, frequency,
-      cycle, type: asset.type, src: { completionLink: task.completionLink } };
-    const start = startDate ? new Date(startDate) : window.anchor;
-    if (!Number.isFinite(+start) || (startDate && (start < window.anchor || start > window.end))) {
-      throw new PostingError("Invalid posting start date");
+      cycle, type: asset.type, src: { name: task.name, completionLink: task.completionLink } };
+    const rows = await tx.task.findMany({
+      where: {
+        assignmentId: assignment.id, OR: [{ clientId }, { clientId: null }],
+        id: { not: task.id },
+        AND: [{ OR: [
+          { category: { name: category } },
+          { templateSiteAssetId: { in: assetIds } },
+          { task_field_03: { in: assetIds } },
+        ] }],
+      },
+      select: {
+        id: true, name: true, dueDate: true, status: true, templateSiteAssetId: true,
+        task_field_01: true, task_field_03: true, completionLink: true, notes: true,
+        category: { select: { name: true } },
+      },
+    });
+    for (const row of rows) {
+      if (assetIds.includes(row.templateSiteAssetId)) row.templateSiteAssetId = asset.id;
+      if (assetIds.includes(row.task_field_03)) row.task_field_03 = asset.id;
     }
-    const slots = schedule(site, { ...window, anchor: start });
-    if (startDate) {
-      const canonical = schedule(site, window);
-      for (const slot of slots) {
-        const available = requestedSlots(canonical, "manual", start, window, site, slot.due);
-        if (!available.some(s => s.id === slot.id)) {
-          throw new PostingError("Start date would move a posting outside its configured period");
-        }
-      }
+    const plan = reviewedPlan(site, window, rows, new Date());
+    const existing = plan.existing.filter(row => row.status !== "cancelled");
+    // This button initializes a site once. Existing schedules belong to the
+    // distribution tools, even when they do not cover every future cycle.
+    const slots = existing.length ? [] : plan.slots;
+    const name = (sequence: number) => `${asset.name || "Asset"} - ${sequence}`;
+    const preview = {
+      category, requiredFrequency: milestones.has(category) && frequency ? 1 : frequency, postingCycle: postingCycleLabel(cycle),
+      existing: existing.map(({ id, name, status }) => ({ id, name, status })),
+      tasks: slots.map(slot => ({
+        name: name(slot.sequence), dueDate: slot.due, month: Number(slot.period.split(":").pop()) + 1,
+      })),
+    };
+    const summary = {
+      preview, startDate: slots[0]?.due ?? null, dueDate: window.end, months: window.periods,
+    };
+    if (previewOnly || !slots.length) {
+      const message = existing.length ? "Tasks already created" : !frequency ? "Posting frequency is disabled"
+        : slots.length ? "Ready to generate"
+        : "No remaining posting cycles";
+      return { ...summary, message, postingTasks: [] };
     }
-    const postingTasks = await insertReviewedPostings(tx, actor.id, task.assignedToId, client.name,
-      site, window, slots, slot => ({
-        name: `${asset.name || "Asset"} - ${slot.sequence}`,
-        idealDurationMinutes: asset.defaultIdealDurationMinutes ?? 30,
-        notes: `[AUTO-GENERATED] Posting ${slot.sequence}/${slots.length}\nFrequency: ${frequency}/month × ${window.periods} months (${postingCycleLabel(cycle)})\nClient Due: ${window.end.toDateString()}\nSpacing: evenly within active 30-day periods`,
+    const postingTasks = await insertReviewedPostings(tx, site, slots, slot => ({
+        name: name(slot.sequence),
+        idealDurationMinutes: asset.defaultIdealDurationMinutesForPosting ?? asset.defaultIdealDurationMinutes ?? 30,
+        notes: `[AUTO-GENERATED] Posting ${slot.sequence}\nFrequency: ${frequency}/month (${postingCycleLabel(cycle)})\nClient Due: ${window.end.toDateString()}`,
       }));
     if (postingTasks.length) {
       await tx.task.update({
         where: { id: task.id, status: "qc_approved", assignedToId: task.assignedToId, AND: actor.scope },
-        data: { notes: `${task.notes || ""}\n\n[POSTING GENERATED] ${postingTasks.length} ${category} tasks created for asset ${asset.name}. Start: ${start.toDateString()} → Due: ${window.end.toDateString()}` },
+        data: { notes: `${task.notes || ""}\n\n[POSTING GENERATED] ${postingTasks.length} ${category} tasks created for asset ${asset.name}.` },
       });
     }
-    return { message: `Created ${postingTasks.length} ${category} tasks`, startDate: start,
-      dueDate: window.end, months: window.periods, postingTasks };
+    return { ...summary, message: `Created ${postingTasks.length} unassigned ${category} tasks`, postingTasks };
   }, { isolationLevel: "ReadCommitted", maxWait: 10000, timeout: 30000 });
 }

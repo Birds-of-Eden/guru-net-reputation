@@ -1256,45 +1256,17 @@ export function Tasks({ clientData }: TasksProps) {
                               </div>
                             ) : null}
 
-                            {/* NEW: Posting Task Status for tasks with assets */}
-                            {(() => {
-                              const categoryName =
-                                task.category?.name?.toLowerCase() || "";
-                              const shouldShowPosting =
-                                categoryName.includes("qc") ||
-                                categoryName.includes("quality") ||
-                                categoryName.includes("asset creation") ||
-                                categoryName.includes("social asset") ||
-                                categoryName.includes("web2") ||
-                                categoryName.includes("content writing") ||
-                                categoryName.includes("graphics");
-
-                              const isTaskCompleted =
-                                status === "completed" ||
-                                (task as any).status?.toLowerCase() ===
-                                  "qc_approved" ||
-                                (task as any).status
-                                  ?.toLowerCase()
-                                  .includes("approved");
-
-                              return (
-                                shouldShowPosting && (
-                                  <PostingTaskStatus
-                                    qcTaskId={task.id}
-                                    qcTaskName={task.name || "Task"}
-                                    assetName={
-                                      task.templateSiteAsset?.name || platform
-                                    }
-                                    assignmentId={task.assignmentId || ""}
-                                    clientName={clientData.name}
-                                    templateSiteAssetId={
-                                      task.templateSiteAssetId || undefined
-                                    }
-                                    isCompleted={isTaskCompleted}
-                                  />
-                                )
-                              );
-                            })()}
+                            {task.templateSiteAssetId &&
+                              String(task.status).toLowerCase() === "qc_approved" &&
+                              !task.id.startsWith("task_dep_") &&
+                              !String(notes ?? "").startsWith("[AUTO-GENERATED] Posting ") &&
+                              !["Social Activity", "Blog Posting"].includes(task.category?.name || "") && (
+                                <PostingTaskStatus
+                                  qcTaskId={task.id}
+                                  assetName={task.templateSiteAsset?.name || platform}
+                                  clientName={clientData.name}
+                                />
+                              )}
                           </div>
                         );
                       }}

@@ -9,6 +9,7 @@ import {
   SETTING_INTERVAL_FIELD,
   SETTING_OFFSET_FIELD,
 } from "@/lib/posting-cycle";
+import { assignmentAssetHistory, moveAssignmentTasks } from "@/lib/assignment-asset-history";
 import { TaskStatus, TaskPriority, PeriodType } from "@prisma/client";
 import { randomUUID } from "crypto";
 import { getDefaultCategoryBySlug, normalizeAssetTypeSlug } from "@/lib/asset-types";
@@ -372,6 +373,8 @@ export async function POST(
       const assetsAdded: any[] = [];
       const assetsReplaced: any[] = [];
 
+      const aliases = await assignmentAssetHistory(tx, assignmentId, sourceTemplate.id);
+
       // 7) Handle REPLACEMENTS
       const seenOldAssetIds = new Set<number>();
       for (const replacement of replacements) {
@@ -453,9 +456,11 @@ export async function POST(
           normalizeAssetTypeSlug(updatedAsset.type) !==
           normalizeAssetTypeSlug(oldAsset?.type ?? "");
 
-        // Direct replacement: Update existing tasks instead of archiving them
+        // Reset only setup tasks. Historical postings belong to the old site.
         const existingTasks = assignment.tasks.filter(
-          (t) => t.templateSiteAssetId === oldAssetId
+          (t) => (aliases.get(t.templateSiteAssetId) ?? t.templateSiteAssetId) === oldAssetId &&
+            !t.id.startsWith("task_dep_") && !t.id.startsWith("task_dem_") &&
+            !t.notes?.startsWith("[AUTO-GENERATED] Posting ")
         );
 
         for (const task of existingTasks) {
@@ -467,7 +472,9 @@ export async function POST(
                 ? { categoryId: replacementCategoryId }
                 : {}),
               name: `${updatedAsset.name} Task`,
-              status: TaskStatus.pending, // Reset to pending for reassignment
+              status: TaskStatus.pending,
+              assignedToId: null,
+              reassignNotes: null,
               notes: `${task.notes || ""}\n\n[DIRECT REPLACEMENT] Replaced: ${oldAsset?.name || "old asset"} → ${updatedAsset.name}`,
               idealDurationMinutes: updatedAsset.defaultIdealDurationMinutes ?? task.idealDurationMinutes,
               // Clear completion data since it's a new asset
@@ -476,6 +483,17 @@ export async function POST(
               taskCompletionJson: null,
             },
           });
+
+          if (task.assignedToId) {
+            await tx.clientTeamMember.updateMany({
+              where: {
+                clientId: client.id,
+                agentId: task.assignedToId,
+                assignedTasks: { gt: 0 },
+              },
+              data: { assignedTasks: { decrement: 1 } },
+            });
+          }
 
           tasksArchived.push({
             taskId: task.id,
@@ -499,6 +517,7 @@ export async function POST(
             categoryId,
             dueDate: defaultDueDate,
             status: TaskStatus.pending,
+            assignedToId: null,
             priority: TaskPriority.medium,
             idealDurationMinutes: updatedAsset.defaultIdealDurationMinutes ?? 30,
             notes: `[REPLACEMENT] This replaces: ${oldAsset?.name || "old asset"}`,
@@ -585,6 +604,7 @@ export async function POST(
           categoryId,
           dueDate: defaultDueDate,
           status: TaskStatus.pending,
+          assignedToId: null,
           priority: TaskPriority.medium,
           idealDurationMinutes: newAsset.defaultIdealDurationMinutes ?? 30,
           notes: `[NEW ASSET] Added to custom template`,
@@ -610,6 +630,15 @@ export async function POST(
           },
         });
       }
+
+      // Unchanged sites receive new IDs too. Keep both linked tasks and
+      // dashboard-generated posting references aligned with their settings.
+      const unchanged = new Map([...clonedAssetMap].filter(([id]) => !seenOldAssetIds.has(id)));
+      for (const [prior, current] of aliases) {
+        const target = unchanged.get(current);
+        if (target != null) unchanged.set(prior, target);
+      }
+      await moveAssignmentTasks(tx, assignmentId, unchanged);
 
       // 9) Update assignment to use custom template
       await tx.assignment.update({
@@ -690,7 +719,7 @@ export async function POST(
           },
         },
       });
-    });
+    }, { timeout: 30000 });
 
     if (!result) {
       throw new Error("Transaction returned null result");
