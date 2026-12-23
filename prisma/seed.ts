@@ -1,7 +1,7 @@
 // prisma/seed.ts
-import { PrismaClient, Prisma } from "@prisma/client";
-import bcrypt from "bcryptjs";
+import { PrismaClient } from "@prisma/client";
 import { DEFAULT_ASSET_TYPES } from "../lib/asset-types";
+import { seedStaff } from "./staff";
 
 const prisma = new PrismaClient();
 
@@ -565,157 +565,7 @@ async function seedAssetTypes() {
 }
 
 /* =========================================
-   6) USERS (+ credentials Account creation)
-========================================= */
-type SeedUser = {
-  id: string;
-  name: string;
-  email: string;
-  password: string;
-  roleName: string;
-};
-
-const USERS: SeedUser[] = [
-  {
-    id: "user-admin",
-    name: "Admin User",
-    email: "admin@example.com",
-    password: "admin123",
-    roleName: "admin",
-  },
-  {
-    id: "user-agent",
-    name: "Agent User",
-    email: "agent@example.com",
-    password: "agent123",
-    roleName: "agent",
-  },
-  {
-    id: "user-qc",
-    name: "QC User",
-    email: "qc@example.com",
-    password: "qc123",
-    roleName: "qc",
-  },
-  {
-    id: "user-manager",
-    name: "Manager User",
-    email: "manager@example.com",
-    password: "manager123",
-    roleName: "manager",
-  },
-  {
-    id: "user-am",
-    name: "AM User",
-    email: "am@example.com",
-    password: "am123",
-    roleName: "am",
-  },
-  {
-    id: "user-am-ceo",
-    name: "CEO User",
-    email: "am_ceo@example.com",
-    password: "amceo123",
-    roleName: "am_ceo",
-  },
-  {
-    id: "user-data-entry",
-    name: "Data Entry User",
-    email: "dataentry@example.com",
-    password: "dataentry123",
-    roleName: "data_entry",
-  },
-];
-
-// Account model fields assumption: id, accountId, providerId, userId, accessToken, refreshToken, password, createdAt, updatedAt
-async function upsertCredentialsAccount(
-  tx: Prisma.TransactionClient,
-  userId: string,
-  roleName: string,
-  hashedPassword: string,
-) {
-  const existing = await tx.account.findFirst({
-    where: { userId, providerId: "credentials" },
-  });
-
-  // ✅ Make IDs unique per-user to avoid collisions
-  const accountRecordId = `account-${userId}-credentials`;
-  const accountId = `credentials-${userId}`;
-
-  if (existing) {
-    await tx.account.update({
-      where: { id: existing.id },
-      data: {
-        accessToken: `token-${roleName}`,
-        refreshToken: `refresh-${roleName}`,
-        password: hashedPassword,
-        updatedAt: new Date(),
-      },
-    });
-  } else {
-    await tx.account.create({
-      data: {
-        id: accountRecordId,
-        accountId,
-        providerId: "credentials",
-        userId,
-        accessToken: `token-${roleName}`,
-        refreshToken: `refresh-${roleName}`,
-        password: hashedPassword,
-        createdAt: new Date(),
-        updatedAt: new Date(),
-      },
-    });
-  }
-}
-
-async function seedUsers() {
-  for (const u of USERS) {
-    const hashed = await bcrypt.hash(u.password, 10);
-
-    await prisma.$transaction(async (tx) => {
-      const role = await tx.role.findUnique({ where: { name: u.roleName } });
-      if (!role) throw new Error(`Role not found: ${u.roleName}`);
-
-      const [firstName, ...rest] = u.name.trim().split(/\s+/);
-      const lastName = rest.join(" ");
-
-      const createdUser = await tx.user.upsert({
-        where: { email: u.email },
-        update: {
-          name: u.name,
-          passwordHash: hashed,
-          roleId: role.id,
-          status: "active",
-          firstName,
-          lastName,
-          emailVerified: true,
-          updatedAt: new Date(),
-        },
-        create: {
-          id: u.id,
-          name: u.name,
-          email: u.email,
-          passwordHash: hashed,
-          emailVerified: true,
-          roleId: role.id,
-          status: "active",
-          firstName,
-          lastName,
-          createdAt: new Date(),
-          updatedAt: new Date(),
-        },
-      });
-
-      await upsertCredentialsAccount(tx, createdUser.id, u.roleName, hashed);
-
-      console.log(`👤 User ready: ${u.email} (${u.roleName})`);
-    });
-  }
-}
-
-/* =========================================
-   7) MAIN
+   6) MAIN
 ========================================= */
 async function main() {
   await seedRoles();
@@ -723,7 +573,8 @@ async function main() {
   await assignRolePermissions();
   await seedTeams();
   await seedAssetTypes();
-  await seedUsers();
+  const result = await prisma.$transaction(tx => seedStaff(tx), { timeout: 30000 });
+  console.log("Staff seed completed", result);
   console.log("🎉 All seeders completed");
 }
 
