@@ -2,9 +2,11 @@
 
 import { useState } from "react";
 import { format } from "date-fns";
-import { CheckCheck, Trash2 } from "lucide-react";
+import { Check, CheckCheck, ChevronsUpDown, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { Command, CommandEmpty, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -38,8 +40,10 @@ function Workflow({ tasks, agents, clientId, clientEmail, refresh, close, saving
 }) {
   const [category, setCategory] = useState("");
   const [agentId, setAgent] = useState("");
+  const [agentOpen, setAgentOpen] = useState(false);
   const today = format(new Date(), "yyyy-MM-dd");
-  const [date, setDate] = useState(today);
+  const [date, setDate] = useState("");
+  const dateError = !date ? "Select a completion date." : date > today ? "Select today or an earlier date." : "";
   const [text, setText] = useState("");
   const sheetPaste = text.includes("\t");
   const [rows, setRows] = useState<CompletionRow[]>([]);
@@ -56,7 +60,7 @@ function Workflow({ tasks, agents, clientId, clientEmail, refresh, close, saving
   const agent = agents.find(a => a.id === agentId);
   const reviewing = rows.length > 0;
   const errors = rowErrors(rows);
-  const valid = !!agent && !!date && date <= today && rows.length <= 200 &&
+  const valid = !!agent && !dateError && rows.length <= 200 &&
     rows.every((r, i) => !errors[i] && available.some(t => t.id === r.taskId));
 
   function change(next: CompletionRow[]) {
@@ -121,14 +125,41 @@ function Workflow({ tasks, agents, clientId, clientEmail, refresh, close, saving
       </label>
       {category && <>
         <div className="grid gap-3 sm:grid-cols-2">
-          <label className="text-sm font-medium">Done by (Agent) *
-            <select className={selectStyle} value={agentId} onChange={e => setAgent(e.target.value)}>
-              <option value="">Select agent…</option>
-              {agents.map(a => <option key={a.id} value={a.id}>{a.name || a.email}</option>)}
-            </select>
-          </label>
+          <div className="min-w-0 text-sm font-medium">
+            <label htmlFor="bulk-agent">Done by (Agent) *</label>
+            <Popover modal open={agentOpen} onOpenChange={setAgentOpen}>
+              <PopoverTrigger asChild>
+                <Button id="bulk-agent" type="button" variant="outline"
+                  className="mt-1 h-10 w-full justify-between font-normal">
+                  <span className="truncate">{agent?.name || agent?.email || agent?.id || "Select agent…"}</span>
+                  <ChevronsUpDown className="size-4 opacity-50" />
+                </Button>
+              </PopoverTrigger>
+              <PopoverContent align="start" className="w-[var(--radix-popover-trigger-width)] p-0">
+                <Command>
+                  <CommandInput placeholder="Search by name or email…" />
+                  <CommandList className="max-h-56">
+                    <CommandEmpty>No agents found.</CommandEmpty>
+                    {agents.map(a => (
+                      <CommandItem key={a.id} value={a.id} keywords={[a.name || "", a.email || ""]}
+                        onSelect={() => { setAgent(a.id); setAgentOpen(false); }}>
+                        <span className="min-w-0 truncate">
+                          {a.name || a.email || a.id}
+                          {a.name && a.email && <span className="block truncate text-xs text-muted-foreground">{a.email}</span>}
+                        </span>
+                        {agentId === a.id && <Check className="ml-auto size-4" />}
+                      </CommandItem>
+                    ))}
+                  </CommandList>
+                </Command>
+              </PopoverContent>
+            </Popover>
+          </div>
           <label className="text-sm font-medium">Completed At *
-            <Input className="mt-1 h-10" type="date" max={today} value={date} onChange={e => setDate(e.target.value)} />
+            <Input className="mt-1 h-10 aria-invalid:border-red-500" type="date" required
+              aria-invalid={!!dateError} aria-describedby={dateError ? "bulk-date-error" : undefined}
+              max={today} value={date} onChange={e => setDate(e.target.value)} />
+            {dateError && <span id="bulk-date-error" className="mt-1 block text-xs text-red-600 dark:text-red-400">{dateError}</span>}
           </label>
         </div>
         <label className="text-sm font-medium">Completed links *
