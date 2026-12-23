@@ -180,7 +180,7 @@ export function OtherInformation({
       </CardHeader>
 
       <CardContent className="p-2 sm:p-4 md:p-6">
-        <SpreadsheetEditor value={sheets} onChange={handleChange} maxHeight="65dvh" />
+        <SpreadsheetEditor firstRowAsHeader value={sheets} onChange={handleChange} maxHeight="65dvh" />
       </CardContent>
 
       {/* Unsaved Changes Warning Dialog */}
