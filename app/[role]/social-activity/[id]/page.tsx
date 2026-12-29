@@ -60,7 +60,7 @@ import {
    ========================================================= */
 type TaskStatus =
   | "pending"
-  | "in_progress"
+  | "in_progress" | "paused"
   | "overdue"
   | "reassigned"
   | "completed"
@@ -154,6 +154,10 @@ function StatusBadge({ status }: { status: TaskStatus }) {
     pending: {
       bg: "bg-linear-to-r from-gray-100 to-gray-200 dark:from-background dark:to-muted",
       text: "text-gray-800 dark:text-foreground",
+    },
+    paused: {
+      bg: "bg-linear-to-r from-orange-100 to-orange-200 dark:from-orange-900/40 dark:to-orange-800/40",
+      text: "text-orange-800 dark:text-orange-300",
     },
     in_progress: {
       bg: "bg-linear-to-r from-blue-100 to-blue-200 dark:from-blue-900/40 dark:to-blue-800/40",

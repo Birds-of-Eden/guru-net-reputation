@@ -84,6 +84,7 @@ export default function TaskViews({
 
   timerState,
   pausedTimer,
+  pausedTimers = [],
   handleStartTimer,
   handlePauseTimer,
   onRequestComplete,
@@ -126,8 +127,9 @@ export default function TaskViews({
 
   timerState: TimerState | null;
   pausedTimer: TimerState | null;
+  pausedTimers?: TimerState[];
   handleStartTimer: (taskId: string) => void;
-  handlePauseTimer: (taskId: string, pausedAt?: number) => void;
+  handlePauseTimer: (taskId: string, pausedAt?: number, patch?: Partial<Task>) => void;
   onRequestComplete: (task: Task) => void;
 
   isTaskDisabled: (id: string) => boolean;
@@ -160,6 +162,12 @@ export default function TaskViews({
   setIsCompletionConfirmOpen: (b: boolean) => void;
   focusTaskId?: string | null;
 }) {
+  const badgeStatus = (task: Task) => {
+    if (task.status !== "in_progress" && task.status !== "overdue") return task.status;
+    if (timerState?.taskId === task.id && timerState.isRunning) return task.status;
+    return pausedTimers.some(timer => timer.taskId === task.id && !timer.isRunning)
+      || (pausedTimer?.taskId === task.id && !pausedTimer.isRunning) ? "paused" : task.status;
+  };
   const [selectedTaskName, setSelectedTaskName] = useState<string | null>(null);
   const [isJobDetailsModalOpen, setIsJobDetailsModalOpen] = useState(false);
   const [selectedJob, setSelectedJob] = useState<CustomJob | null>(null);
@@ -263,7 +271,7 @@ export default function TaskViews({
     const card = (
       <div
         id={`task-${task.id}`}
-        className={`group relative rounded-xl border border-border/80 bg-card transition-shadow hover:shadow-md ${task.status === "in_progress" ? "border-l-4 border-l-blue-500" : ""} ${
+        className={`group relative rounded-xl border border-border/80 bg-card transition-shadow hover:shadow-md ${badgeStatus(task) === "paused" ? "border-l-4 border-l-orange-500" : task.status === "in_progress" ? "border-l-4 border-l-blue-500" : ""} ${
           isThisTaskDisabled ? "opacity-70" : ""
         } ${isFocused ? "ring-2 ring-cyan-400 ring-offset-2" : ""}`}
       >
@@ -426,7 +434,7 @@ export default function TaskViews({
 
                 <div className="flex flex-wrap items-center gap-2 mb-4">
                   <div className="flex items-center gap-1">
-                    {getStatusBadge(task.status)}
+                    {getStatusBadge(badgeStatus(task))}
                   </div>
                   {getPriorityBadge(task.priority)}
                   <Badge
@@ -683,6 +691,7 @@ export default function TaskViews({
                 task={task}
                 timerState={timerState}
                 pausedTimer={pausedTimer}
+                pausedTimers={pausedTimers}
                 onStartTimer={locked ? () => {} : handleStartTimer}
                 onPauseTimer={locked ? () => {} : handlePauseTimer}
                 onRequestComplete={onRequestComplete}
@@ -731,7 +740,7 @@ export default function TaskViews({
           <div
             key={task.id}
             id={`task-${task.id}`}
-            className={`group relative rounded-xl border border-border/80 bg-card transition-shadow hover:shadow-md ${task.status === "in_progress" ? "border-l-4 border-l-blue-500" : ""} ${
+            className={`group relative rounded-xl border border-border/80 bg-card transition-shadow hover:shadow-md ${badgeStatus(task) === "paused" ? "border-l-4 border-l-orange-500" : task.status === "in_progress" ? "border-l-4 border-l-blue-500" : ""} ${
               isThisTaskDisabled ? "opacity-70" : ""
             } ${isFocused ? "ring-2 ring-cyan-400 ring-offset-2" : ""}`}
           >
@@ -787,7 +796,7 @@ export default function TaskViews({
 
                     <div className="flex flex-wrap items-center gap-3">
                       <div className="flex items-center gap-1">
-                        {getStatusBadge(task.status)}
+                        {getStatusBadge(badgeStatus(task))}
                         {isReassignedLike(task) && task.reassignNotes && (
                           <Button
                             variant="ghost"
@@ -1018,6 +1027,7 @@ export default function TaskViews({
                     task={task}
                     timerState={timerState}
                     pausedTimer={pausedTimer}
+                    pausedTimers={pausedTimers}
                     onStartTimer={locked ? () => {} : handleStartTimer}
                     onPauseTimer={locked ? () => {} : handlePauseTimer}
                     onRequestComplete={onRequestComplete}

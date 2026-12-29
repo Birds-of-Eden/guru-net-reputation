@@ -38,6 +38,7 @@ export async function computeClientProgress(clientId: string) {
   const total =
     base.pending +
     base.in_progress +
+    base.paused +
     base.completed +
     base.overdue +
     base.cancelled +
@@ -53,6 +54,7 @@ export async function computeClientProgress(clientId: string) {
       completed: base.completed,
       pending: base.pending,
       in_progress: base.in_progress,
+      paused: base.paused,
       overdue: base.overdue,
       cancelled: base.cancelled,
       reassigned: base.reassigned,

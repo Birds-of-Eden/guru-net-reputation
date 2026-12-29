@@ -51,7 +51,7 @@ import {
    ========================================================= */
 type TaskStatus =
   | "pending"
-  | "in_progress"
+  | "in_progress" | "paused"
   | "overdue"
   | "reassigned"
   | "completed"
@@ -167,6 +167,7 @@ function StepPill({
 function StatusBadge({ status }: { status: TaskStatus }) {
   const map: Record<TaskStatus, string> = {
     pending: "bg-slate-200 text-slate-700 dark:bg-muted dark:text-foreground",
+    paused: "bg-orange-100 text-orange-800 dark:bg-orange-950 dark:text-orange-300",
     in_progress: "bg-blue-100 text-blue-800 dark:bg-blue-900/40 dark:text-blue-300",
     overdue: "bg-rose-100 text-rose-800 dark:bg-rose-900/40 dark:text-rose-300",
     reassigned: "bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300",
@@ -393,6 +394,7 @@ export default function SocialCommunicationTasksPage() {
     return {
       total: tasks.length,
       completedToday: tasks.filter((t) => isToday(t.completedAt)).length,
+      paused: tasks.filter(t => t.status === "paused").length,
       inProgress: tasks.filter((t) => t.status === "in_progress").length,
       overdue: tasks.filter((t) => t.status === "overdue").length,
       qcApproved: tasks.filter((t) => t.status === "qc_approved").length,
@@ -641,7 +643,7 @@ export default function SocialCommunicationTasksPage() {
               <div className="text-3xl font-bold text-white">
                 {stats.inProgress}
               </div>
-              <p className="text-xs text-amber-100 mt-1">Working now</p>
+              <p className="text-xs text-amber-100 mt-1">Working now / {stats.paused} paused</p>
             </CardContent>
           </Card>
 
@@ -739,6 +741,7 @@ export default function SocialCommunicationTasksPage() {
                     <SelectItem value="all">All</SelectItem>
                     <SelectItem value="pending">Pending</SelectItem>
                     <SelectItem value="in_progress">In Progress</SelectItem>
+                    <SelectItem value="paused">Paused</SelectItem>
                     <SelectItem value="overdue">Overdue</SelectItem>
                     <SelectItem value="reassigned">Reassigned</SelectItem>
                     <SelectItem value="completed">Completed</SelectItem>

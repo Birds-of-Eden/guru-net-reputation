@@ -44,6 +44,7 @@ type StatusCounts = {
   total: number;
   pending: number;
   in_progress: number;
+  paused: number;
   completed: number;
   overdue: number;
   cancelled: number;
@@ -55,6 +56,7 @@ const EMPTY_COUNTS: StatusCounts = {
   total: 0,
   pending: 0,
   in_progress: 0,
+  paused: 0,
   completed: 0,
   overdue: 0,
   cancelled: 0,
@@ -68,6 +70,7 @@ function normalizeCounts(input?: Partial<StatusCounts> | null): StatusCounts {
     total: c.total ?? 0,
     pending: c.pending ?? 0,
     in_progress: c.in_progress ?? 0,
+    paused: c.paused ?? 0,
     completed: c.completed ?? 0,
     overdue: c.overdue ?? 0,
     cancelled: c.cancelled ?? 0,
@@ -129,6 +132,7 @@ interface AgentDashboardData {
   completedTasks: number;
   pendingTasks: number;
   inProgressTasks: number;
+  pausedTasks: number;
   reassignedTasks: number;
   qcApprovedTasks: number; // NEW: overall QC approved count
   overallCompletionRate: number;
@@ -225,6 +229,7 @@ export function AgentDashboard({ agentId }: AgentDashboardProps) {
       let completedTasks = 0;
       let pendingTasks = 0;
       let inProgressTasks = 0;
+      let pausedTasks = 0;
       let reassignedTasks = 0;
       let qcApprovedTasks = 0; // NEW
       let totalProgress = 0;
@@ -242,6 +247,7 @@ export function AgentDashboard({ agentId }: AgentDashboardProps) {
         completedTasks += counts.completed;
         pendingTasks += counts.pending;
         inProgressTasks += counts.in_progress;
+        pausedTasks += counts.paused;
         reassignedTasks += counts.reassigned;
         qcApprovedTasks += counts.qc_approved; // NEW
         totalProgress += client._agentProgress;
@@ -279,6 +285,7 @@ export function AgentDashboard({ agentId }: AgentDashboardProps) {
         completedTasks,
         pendingTasks,
         inProgressTasks,
+        pausedTasks,
         reassignedTasks,
         qcApprovedTasks,
         overallCompletionRate,
@@ -429,6 +436,8 @@ export function AgentDashboard({ agentId }: AgentDashboardProps) {
                 total={dashboardData?.totalTasks ?? 0}
                 barClass="bg-blue-500"
               />
+              <BarRow label="Paused" value={dashboardData?.pausedTasks ?? 0}
+                total={dashboardData?.totalTasks ?? 0} barClass="bg-orange-500" />
               <BarRow
                 label="Pending"
                 value={dashboardData?.pendingTasks ?? 0}
@@ -725,6 +734,7 @@ function BarRow({
   barClass:
     | "bg-emerald-500"
     | "bg-blue-500"
+    | "bg-orange-500"
     | "bg-amber-500"
     | "bg-red-500"
     | "bg-indigo-500"; // NEW
@@ -737,6 +747,9 @@ function BarRow({
       break;
     case "bg-blue-500":
       innerColorClass = "[&>div]:bg-blue-500";
+      break;
+    case "bg-orange-500":
+      innerColorClass = "[&>div]:bg-orange-500";
       break;
     case "bg-amber-500":
       innerColorClass = "[&>div]:bg-amber-500";

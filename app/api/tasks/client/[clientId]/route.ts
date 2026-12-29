@@ -1,3 +1,4 @@
+import { displayTask } from "@/lib/task-pause";
 // app/api/tasks/client/[clientId]/route.ts
 import { type NextRequest, NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
@@ -6,6 +7,7 @@ import { tasksWithoutRemovedAssets } from "@/lib/template-site-assets";
 type Counts = {
   total: number;
   pending: number;
+  paused: number;
   in_progress: number;
   completed: number;
   overdue: number;
@@ -20,6 +22,7 @@ const MAX_PAGE_SIZE = 100;
 const EMPTY_COUNTS: Counts = {
   total: 0,
   pending: 0,
+  paused: 0,
   in_progress: 0,
   completed: 0,
   overdue: 0,
@@ -167,7 +170,7 @@ export async function GET(
         : { ...EMPTY_COUNTS };
 
       return NextResponse.json({
-        tasks,
+        tasks: tasks.map(displayTask),
         page: 1,
         pageSize: 1,
         total,
@@ -232,7 +235,7 @@ export async function GET(
     const totalPages = Math.max(1, Math.ceil(total / pageSize));
 
     return NextResponse.json({
-      tasks,
+      tasks: tasks.map(displayTask),
       page,
       pageSize,
       total,

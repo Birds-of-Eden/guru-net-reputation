@@ -110,7 +110,6 @@ const ClientCardComponent = function ClientCard({
         "todo",
         "not_started",
         "on_hold",
-        "paused",
         "backlog",
       ].includes(s)
     )
@@ -132,6 +131,7 @@ const ClientCardComponent = function ClientCard({
         total: 0,
         pending: 0,
         in_progress: 0,
+        paused: 0,
         completed: 0,
         overdue: 0,
         cancelled: 0,
@@ -143,6 +143,7 @@ const ClientCardComponent = function ClientCard({
     taskCounts.total ??
     taskCounts.pending +
       taskCounts.in_progress +
+      (taskCounts.paused ?? 0) +
       taskCounts.completed +
       taskCounts.overdue;
 
@@ -484,6 +485,8 @@ const ClientCardComponent = function ClientCard({
                 {taskCounts.in_progress}
               </div>
 
+              <div className="text-gray-600 dark:text-muted-foreground">Paused</div>
+              <div className="font-medium text-orange-700 dark:text-orange-300">{taskCounts.paused ?? 0}</div>
               <div className="text-gray-600 dark:text-muted-foreground">Pending:</div>
               <div className="font-medium text-amber-700 dark:text-amber-300">
                 {taskCounts.pending}

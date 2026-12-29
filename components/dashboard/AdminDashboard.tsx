@@ -74,6 +74,7 @@ const truncateToWords = (text: string, maxWords = 10): string => {
 const STATUS_COLOR: Record<string, string> = {
   completed: "bg-emerald-500",
   qc_approved: "bg-teal-500",
+  paused: "bg-orange-100 text-orange-800 dark:bg-orange-950 dark:text-orange-300",
   in_progress: "bg-blue-500",
   pending: "bg-amber-500",
   reassigned: "bg-violet-500",
@@ -528,6 +529,7 @@ export function AdminDashboard() {
                 ) : (
                   recentTasks.map((task) => {
                     const isCompleted = task.status === "completed";
+                    const isPaused = task.status === "paused";
                     const isInProgress = task.status === "in_progress";
                     const isOverdue = task.status === "overdue";
                     return (
@@ -541,6 +543,7 @@ export function AdminDashboard() {
                               "size-10 shrink-0 rounded-full flex items-center justify-center shadow-inner",
                               isCompleted
                                 ? "bg-emerald-100 text-emerald-600 dark:bg-emerald-900/40 dark:text-emerald-400"
+                                : isPaused ? "bg-orange-100 text-orange-700"
                                 : isInProgress
                                   ? "bg-blue-100 text-blue-600 dark:bg-blue-900/40 dark:text-blue-400"
                                   : isOverdue
@@ -550,7 +553,7 @@ export function AdminDashboard() {
                           >
                             {isCompleted ? (
                               <CheckCircle2 className="h-5 w-5" />
-                            ) : isInProgress ? (
+                            ) : isInProgress || isPaused ? (
                               <Clock className="h-5 w-5" />
                             ) : (
                               <Calendar className="h-5 w-5" />
@@ -606,6 +609,7 @@ export function AdminDashboard() {
                               "font-medium border rounded-md px-2 py-0.5 text-xs tracking-wide",
                               isCompleted
                                 ? "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800"
+                                : isPaused ? "bg-orange-100 text-orange-700"
                                 : isInProgress
                                   ? "bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-950/40 dark:text-blue-300 dark:border-blue-800"
                                   : isOverdue

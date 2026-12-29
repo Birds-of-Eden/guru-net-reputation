@@ -1,6 +1,7 @@
 // app/api/tasks/agents/load/route.ts
 import { NextResponse } from "next/server";
 import { TaskStatus, TaskPriority } from "@prisma/client";
+import { displayTask } from "@/lib/task-pause";
 import prisma from "@/lib/prisma";
 import { tasksWithoutRemovedAssets } from "@/lib/template-site-assets";
 
@@ -8,6 +9,7 @@ import { tasksWithoutRemovedAssets } from "@/lib/template-site-assets";
 const ACTIVE: TaskStatus[] = [
   "pending",
   "in_progress",
+  "paused",
   "reassigned",
   "overdue",
 ];
@@ -60,7 +62,7 @@ export async function GET(req: Request) {
         status: { in: ACTIVE },
         ...(clientId ? { clientId } : {}),
       },
-      select: { id: true, assignedToId: true, priority: true, status: true },
+      select: { id: true, assignedToId: true, priority: true, status: true, pauseReasons: true },
     });
 
     // 3) সংখ্যা + weighted score হিসাব
@@ -77,7 +79,8 @@ export async function GET(req: Request) {
       if (!bucket) return;
       bucket.active += 1;
       bucket.weighted += WEIGHT[t.priority];
-      bucket.byStatus[t.status] = (bucket.byStatus[t.status] || 0) + 1;
+      const { status } = displayTask(t);
+      bucket.byStatus[status] = (bucket.byStatus[status] || 0) + 1;
     });
 
     const result = agents.map((a) => {

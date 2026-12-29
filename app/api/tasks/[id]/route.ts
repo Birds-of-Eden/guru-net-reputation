@@ -1,3 +1,4 @@
+import { displayTask } from "@/lib/task-pause";
 // app/api/tasks/[id]/route.ts
 
 import { NextResponse } from "next/server";
@@ -19,7 +20,7 @@ export async function GET(
     if (!task)
       return NextResponse.json({ error: "Task not found" }, { status: 404 });
 
-    return NextResponse.json(task);
+    return NextResponse.json(displayTask(task));
   } catch (error) {
     console.error(error);
     return NextResponse.json(
@@ -42,6 +43,8 @@ export async function PUT(
     const existingTask = await prisma.task.findUnique({
       where: { id },
       select: {
+        status: true,
+        pauseReasons: true,
         dueDate: true,
         templateSiteAsset: { select: { [TEMPLATE_ASSET_REMOVED_FIELD]: true } },
       },
@@ -50,6 +53,9 @@ export async function PUT(
       return NextResponse.json({ error: "This task's site was removed from the template." }, { status: 409 });
     }
 
+    if (body.status === "paused" || (body.status && existingTask && displayTask(existingTask).status === "paused")) {
+      return NextResponse.json({ message: "Use the timer to pause or resume first." }, { status: 409 });
+    }
     // Build reviewRemoval payload if provided
     const reviewRemovalPayload = (() => {
       if (body?.reviewRemoval && typeof body.reviewRemoval === "object") {
@@ -100,7 +106,7 @@ export async function PUT(
 
     // 1️⃣ টাস্ক আপডেট করুন
     const task = await prisma.task.update({
-      where: { id },
+      where: { id, status: existingTask?.status },
       data: {
         name: body.name,
         priority: body.priority,
@@ -153,7 +159,7 @@ export async function PUT(
       )
     );
 
-    return NextResponse.json(task);
+    return NextResponse.json(displayTask(task));
   } catch (error) {
     console.error("Error updating task:", error);
     return NextResponse.json(

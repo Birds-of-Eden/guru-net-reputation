@@ -18,6 +18,7 @@ type LoadSource = {
 type LoadStats = {
   P: number;
   IP: number;
+  paused: number;
   O: number;
   R: number;
   active: number;
@@ -26,6 +27,7 @@ type LoadStats = {
 
 const STATUS_KEYS = {
   pending: ["pending"],
+  paused: ["paused"],
   inProgress: ["in_progress", "inProgress", "in-progress", "in progress"],
   overdue: ["overdue"],
   reassigned: ["reassigned"],
@@ -89,12 +91,13 @@ export function getLoadStats(source: LoadSource): LoadStats {
   const byStatus = source?.byStatus ?? source?.load?.byStatus ?? undefined;
 
   const P = readStatus(byStatus, STATUS_KEYS.pending);
+  const paused = readStatus(byStatus, STATUS_KEYS.paused);
   const IP = readStatus(byStatus, STATUS_KEYS.inProgress);
   const O = readStatus(byStatus, STATUS_KEYS.overdue);
   const R = readStatus(byStatus, STATUS_KEYS.reassigned);
 
-  const derivedActive = P + IP + O + R;
-  const derivedWeighted = P * 1 + IP * 2 + O * 3 + R * 2;
+  const derivedActive = P + IP + paused + O + R;
+  const derivedWeighted = P * 1 + (IP + paused) * 2 + O * 3 + R * 2;
 
   const rawActive = toNumber(
     source?.activeCount ??
@@ -113,5 +116,5 @@ export function getLoadStats(source: LoadSource): LoadStats {
   const weighted =
     rawWeighted > 0 || derivedWeighted === 0 ? rawWeighted : derivedWeighted;
 
-  return { P, IP, O, R, active, weighted };
+  return { P, IP, paused, O, R, active, weighted };
 }

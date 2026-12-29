@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useCallback, useMemo } from "react";
+import { useEffect, useState, useCallback, useMemo, useRef } from "react";
 import { useSearchParams } from "next/navigation";
 import { format, subDays } from "date-fns";
 import { toast } from "sonner";
@@ -46,13 +46,18 @@ import {
 import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
 
+import { PauseReview } from "@/components/pause-review";
+import type { TimerRecord } from "@/lib/task-pause";
+
 type Task = {
+  pauseReasons?: TimerRecord[];
   id: string;
   name: string;
   priority: "low" | "medium" | "high" | "urgent";
   status:
     | "pending"
     | "in_progress"
+    | "paused" | "requested" | "approved" | "data_entered"
     | "completed"
     | "overdue"
     | "cancelled"
@@ -72,6 +77,7 @@ type ClientStats = {
   packageId: string;
   totalTasks: number;
   completed: number;
+  paused: number;
   inProgress: number;
   pending: number;
   overdue: number;
@@ -81,6 +87,7 @@ type DashboardStats = {
   totalClients: number;
   totalTasks: number;
   completedTasks: number;
+  pausedTasks: number;
   inProgressTasks: number;
   pendingTasks: number;
   overdueTasks: number;
@@ -110,6 +117,7 @@ export default function TasksPage() {
     totalClients: 0,
     totalTasks: 0,
     completedTasks: 0,
+    pausedTasks: 0,
     inProgressTasks: 0,
     pendingTasks: 0,
     overdueTasks: 0,
@@ -138,7 +146,8 @@ export default function TasksPage() {
       totalClients: 0,
       totalTasks: tasks.length,
       completedTasks: 0,
-      inProgressTasks: 0,
+      pausedTasks: 0,
+    inProgressTasks: 0,
       pendingTasks: 0,
       overdueTasks: 0,
     };
@@ -147,6 +156,7 @@ export default function TasksPage() {
       if (t.status === "completed" || t.status === "qc_approved")
         s.completedTasks++;
       else if (t.status === "in_progress") s.inProgressTasks++;
+      else if (t.status === "paused") s.pausedTasks++;
       else if (t.status === "pending") s.pendingTasks++;
       else if (t.status === "overdue") s.overdueTasks++;
 
@@ -159,6 +169,7 @@ export default function TasksPage() {
             packageId: t.client.packageId,
             totalTasks: 0,
             completed: 0,
+            paused: 0,
             inProgress: 0,
             pending: 0,
             overdue: 0,
@@ -169,6 +180,7 @@ export default function TasksPage() {
         if (t.status === "completed" || t.status === "qc_approved")
           c.completed++;
         else if (t.status === "in_progress") c.inProgress++;
+        else if (t.status === "paused") c.paused++;
         else if (t.status === "pending") c.pending++;
         else if (t.status === "overdue") c.overdue++;
       }
@@ -201,24 +213,30 @@ export default function TasksPage() {
     [startDate, endDate],
   );
 
+  const modalRequest = useRef(0);
+  const scrolledTask = useRef<string | null>(null);
   const fetchTasksForClient = useCallback(
-    async (clientId: string, ignoreDateFilter: boolean = false) => {
+    async (clientId: string, focusId?: string | null, background = false) => {
+      const requestId = ++modalRequest.current;
       try {
-        setClientModalLoading(true);
-        const url = ignoreDateFilter
-          ? `/api/tasks?clientId=${clientId}`
+        if (!background) {
+          scrolledTask.current = null;
+          setClientModalLoading(true);
+        }
+        const url = focusId
+          ? `/api/tasks?clientId=${clientId}&focusTaskId=${encodeURIComponent(focusId)}`
           : `/api/tasks?${startDate ? `startDate=${startDate}&` : ""}${
               endDate ? `endDate=${endDate}&` : ""
             }clientId=${clientId}`;
-        const res = await fetch(url);
+        const res = await fetch(`${url}&includePaused=1`, { cache: "no-store" });
         if (!res.ok) throw new Error("Failed to fetch client tasks");
         const data: Task[] = await res.json();
-        setModalTasks(data);
+        if (modalRequest.current === requestId) setModalTasks(data);
       } catch (err) {
         console.error(err);
-        toast.error("Failed to load client tasks");
+        if (!background && modalRequest.current === requestId) toast.error("Failed to load client tasks");
       } finally {
-        setClientModalLoading(false);
+        if (!background && modalRequest.current === requestId) setClientModalLoading(false);
       }
     },
     [startDate, endDate],
@@ -238,13 +256,28 @@ export default function TasksPage() {
     setSelectedClientName(clientNameParam);
     setClientModalOpen(true);
     setFocusTaskId(focusTaskIdParam);
-    void fetchTasksForClient(clientIdParam, Boolean(focusTaskIdParam));
+    if (focusTaskIdParam) {
+      setStatusFilter("all");
+      setPriorityFilter("all");
+      setCategoryFilter("all");
+      setTaskSearchQuery("");
+    }
+    void fetchTasksForClient(clientIdParam, focusTaskIdParam);
   }, [clientIdParam, clientNameParam, focusTaskIdParam, fetchTasksForClient]);
 
   useEffect(() => {
-    if (!clientModalOpen || clientModalLoading || !focusTaskId) return;
+    if (!clientModalOpen || clientModalLoading || !selectedClient) return;
+    const timer = window.setInterval(() => {
+      if (!document.hidden) void fetchTasksForClient(selectedClient, focusTaskId, true);
+    }, 15000);
+    return () => window.clearInterval(timer);
+  }, [clientModalOpen, clientModalLoading, selectedClient, focusTaskId, fetchTasksForClient]);
+
+  useEffect(() => {
+    if (!clientModalOpen || clientModalLoading || !focusTaskId || scrolledTask.current === focusTaskId) return;
     const node = document.getElementById(`task-${focusTaskId}`);
     if (node) {
+      scrolledTask.current = focusTaskId;
       node.scrollIntoView({ behavior: "smooth", block: "center" });
     }
   }, [clientModalOpen, clientModalLoading, modalTasks, focusTaskId]);
@@ -260,9 +293,13 @@ export default function TasksPage() {
 
   // ---------- grouping for modal
   const STATUS_ORDER: Task["status"][] = [
+    "paused",
+    "in_progress",
     "qc_approved",
     "completed",
-    "in_progress",
+    "requested",
+    "approved",
+    "data_entered",
     "pending",
     "overdue",
     "cancelled",
@@ -277,6 +314,7 @@ export default function TasksPage() {
       ? "bg-green-600 text-white hover:bg-green-700 transition-colors"
       : status === "qc_approved"
         ? "bg-emerald-700 text-white hover:bg-emerald-800 transition-colors"
+        : status === "paused" ? "bg-orange-600 text-white"
         : status === "in_progress"
           ? "bg-sky-600 text-white hover:bg-sky-700 transition-colors"
           : status === "pending"
@@ -336,7 +374,7 @@ export default function TasksPage() {
       if (!groups[key]) groups[key] = [];
       groups[key].push(t);
     }
-    // sort each category by status (Completed → In Progress → Pending → Overdue → Cancelled), then by due date asc
+    // Sort tasks within each category by status and due date.
     for (const key of Object.keys(groups)) {
       groups[key].sort((a, b) => {
         const sa = STATUS_ORDER.indexOf(a.status);
@@ -366,6 +404,13 @@ export default function TasksPage() {
     "Additional Asset" as any,
     "Other" as any,
   ];
+
+  const pastPauses = useMemo(() => Object.values(groupedByCategory).flat().flatMap(task =>
+    (task.pauseReasons ?? []).filter(entry => entry?.reason &&
+      !["__START__", "__RESUME__"].includes(entry.reason) &&
+      (task.status !== "paused" || entry !== task.pauseReasons?.at(-1))
+    ).map(entry => ({ task, entry }))
+  ).sort((a, b) => Date.parse(b.entry.timestamp) - Date.parse(a.entry.timestamp)), [groupedByCategory]);
 
   // ---------- UI
   if (loading) {
@@ -451,7 +496,7 @@ export default function TasksPage() {
               </div>
             </div>
 
-            <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-3 w-full xl:w-auto">
+            <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3 w-full xl:w-auto">
               <Kpi
                 title="Total Clients"
                 value={stats.totalClients}
@@ -480,6 +525,8 @@ export default function TasksPage() {
                 color="text-amber-600 dark:text-amber-400"
                 bg="bg-amber-50 dark:bg-amber-500/10"
               />
+              <Kpi title="Paused" value={stats.pausedTasks} icon={<ClockIcon className="h-5 w-5" />}
+                color="text-orange-600" bg="bg-orange-50 dark:bg-orange-500/10" />
               <Kpi
                 title="Pending"
                 value={stats.pendingTasks}
@@ -622,7 +669,13 @@ export default function TasksPage() {
         onOpenChange={(o) => {
           setClientModalOpen(o);
           if (!o) {
+            modalRequest.current++;
             setSelectedClient(null);
+            setFocusTaskId(null);
+            setTaskSearchQuery("");
+            setStatusFilter("all");
+            setCategoryFilter("all");
+            setPriorityFilter("all");
             setModalTasks([]);
           }
         }}
@@ -663,6 +716,7 @@ export default function TasksPage() {
                       <SelectItem value="all">All Status</SelectItem>
                       <SelectItem value="pending">Pending</SelectItem>
                       <SelectItem value="in_progress">In Progress</SelectItem>
+                      <SelectItem value="paused">Paused</SelectItem>
                       <SelectItem value="completed">Completed</SelectItem>
                       <SelectItem value="qc_approved">QC Approved</SelectItem>
                       <SelectItem value="overdue">Overdue</SelectItem>
@@ -751,63 +805,49 @@ export default function TasksPage() {
                 </div>
               ) : (
                 <div className="space-y-8">
-                  {orderedCategories
-                    .filter((key) => groupedByCategory[key as any]?.length)
-                    .map((key) => {
-                      const list = groupedByCategory[key as any] || [];
-                      // further split by status order
-                      const byStatus: Record<Task["status"], Task[]> = {
-                        qc_approved: [],
-                        completed: [],
-                        in_progress: [],
-                        pending: [],
-                        overdue: [],
-                        cancelled: [],
-                        reassigned: [],
-                      };
-                      for (const t of list) byStatus[t.status].push(t);
-
-                      const nonEmptyStatuses = STATUS_ORDER.filter(
-                        (s) => byStatus[s].length > 0,
-                      );
-
-                      return (
-                        <section key={String(key)}>
-                          <header className="flex items-center justify-between mb-3">
-                            <h3 className="text-lg font-semibold">
-                              {String(key)}{" "}
-                              <span className="text-slate-500 font-normal dark:text-muted-foreground">
-                                ({list.length})
-                              </span>
-                            </h3>
-                          </header>
-
-                          <div className="space-y-5">
-                            {nonEmptyStatuses.map((s) => (
-                              <div key={s}>
-                                <div className="flex items-center gap-2 mb-2">
-                                  <Badge className={statusBadgeClass(s)}>
-                                    {prettyStatus(s)}
-                                  </Badge>
-                                  <span className="text-sm text-slate-500 dark:text-muted-foreground">
-                                    {byStatus[s].length}
-                                  </span>
-                                </div>
-                                <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-                                  {byStatus[s].map((task) => (
-                                    <TaskMiniCard
-                                      key={task.id}
-                                      task={task}
-                                      isFocused={focusTaskId === task.id}
-                                    />
-                                  ))}
-                                </div>
+                  {STATUS_ORDER.map(status => {
+                    const groups = orderedCategories.map(category => ({
+                      category,
+                      tasks: (groupedByCategory[category] ?? []).filter(task => task.status === status),
+                    })).filter(group => group.tasks.length);
+                    if (!groups.length && (status !== "paused" || !pastPauses.length)) return null;
+                    return (
+                      <section key={status} className={status === "paused"
+                        ? "space-y-4 rounded-xl border border-orange-200 bg-orange-50/50 p-4 dark:border-orange-900 dark:bg-orange-950/20"
+                        : "space-y-4"}>
+                        <header className="flex items-center gap-2">
+                          <Badge className={statusBadgeClass(status)}>
+                            {status === "paused" ? "PAUSED" : prettyStatus(status)}
+                          </Badge>
+                          <span className="text-sm text-muted-foreground">
+                            {groups.reduce((sum, group) => sum + group.tasks.length, 0)}
+                          </span>
+                          {status === "paused" && <span className="text-xs text-muted-foreground">All active pauses, regardless of due date</span>}
+                        </header>
+                        {groups.map(({ category, tasks }) => (
+                          <div key={category}>
+                            <h3 className="mb-2 font-semibold">{category} ({tasks.length})</h3>
+                            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+                              {tasks.map(task => (
+                                <TaskMiniCard key={task.id} task={task} isFocused={focusTaskId === task.id} />
+                              ))}
+                            </div>
+                          </div>
+                        ))}
+                        {status === "paused" && pastPauses.length > 0 && (
+                          <details className="rounded-lg border bg-background p-3 text-sm">
+                            <summary className="cursor-pointer font-medium">Past pauses ({pastPauses.length})</summary>
+                            {pastPauses.map(({ task, entry }) => (
+                              <div className="mt-3 border-t pt-3" key={task.id + (entry.id ?? entry.timestamp)}>
+                                <p className="font-medium">{stripHtml(task.name)} / {prettyStatus(task.status)}</p>
+                                <PauseReview taskId={task.id} records={[entry]} paused={false} />
                               </div>
                             ))}
-                          </div>
-                        </section>
-                      );
-                    })}
+                          </details>
+                        )}
+                      </section>
+                    );
+                  })}
                 </div>
               )}
             </div>
@@ -928,6 +968,7 @@ function ClientCard({
       tone: "text-blue-600 dark:text-blue-400",
       bg: "bg-blue-50/80 dark:bg-blue-500/10",
     },
+    { label: "Paused", value: client.paused, tone: "text-orange-600", bg: "bg-orange-50 dark:bg-orange-500/10" },
     {
       label: "Pending",
       value: client.pending,
@@ -1109,6 +1150,8 @@ function TaskMiniCard({
   const statusColors: Record<Task["status"], string> = {
     completed: "emerald",
     qc_approved: "teal",
+    requested: "slate", approved: "green", data_entered: "slate",
+    paused: "orange",
     in_progress: "sky",
     pending: "amber",
     overdue: "rose",
@@ -1135,6 +1178,7 @@ function TaskMiniCard({
         const statuslinear: Record<string, string> = {
           completed: "from-emerald-400 to-emerald-600",
           qc_approved: "from-teal-400 to-emerald-500",
+          paused: "from-orange-400 to-orange-600",
           in_progress: "from-sky-400 to-indigo-500",
           pending: "from-amber-300 to-amber-500",
           overdue: "from-rose-400 to-rose-600",
@@ -1203,6 +1247,7 @@ function TaskMiniCard({
             </div>
           )}
         </div>
+        {task.pauseReasons?.length ? <PauseReview key={task.pauseReasons.at(-1)?.timestamp} taskId={task.id} records={task.pauseReasons} paused={task.status === "paused"} /> : null}
       </CardContent>
     </Card>
   );

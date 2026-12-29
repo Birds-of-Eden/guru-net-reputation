@@ -102,6 +102,7 @@ export async function GET(req: Request) {
       task: {
         select: {
           clientId: true,
+          assignment: { select: { clientId: true, client: { select: { name: true } } } },
           client: { select: { name: true } },
         },
       },
@@ -109,7 +110,7 @@ export async function GET(req: Request) {
   });
 
   const notifications = data.map((n) => {
-    const targetPath = buildTargetPath(user?.role, n, n.task ?? undefined);
+    const targetPath = buildTargetPath(user?.role, n, n.task?.clientId ? n.task : n.task?.assignment ?? undefined);
     const { task: _task, ...rest } = n;
     return { ...rest, targetPath };
   });

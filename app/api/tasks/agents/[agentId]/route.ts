@@ -1,3 +1,4 @@
+import { displayTask } from "@/lib/task-pause";
 // app/api/tasks/agents/[agentId]/route.ts
 
 import { type NextRequest, NextResponse } from "next/server";
@@ -38,7 +39,7 @@ export async function GET(
   try {
     const { agentId } = await params;
 
-    const tasks = await prisma.task.findMany({
+    const rows = await prisma.task.findMany({
       where: { assignedToId: agentId, ...tasksWithoutRemovedAssets },
       include: {
         client: { select: { id: true, name: true, status: true } },
@@ -67,7 +68,9 @@ export async function GET(
       orderBy: [{ status: "asc" }, { priority: "desc" }, { dueDate: "asc" }],
     });
 
+    const tasks = rows.map(displayTask);
     const stats = {
+      paused: tasks.filter(t => t.status === "paused").length,
       total: tasks.length,
       pending: tasks.filter((t) => t.status === "pending").length,
       inProgress: tasks.filter((t) => t.status === "in_progress").length,
@@ -127,7 +130,7 @@ export async function PATCH(
     // Verify task ownership
     const task = await prisma.task.findFirst({
       where: { id: taskId, assignedToId: agentId },
-      select: { id: true, idealDurationMinutes: true, status: true },
+      select: { id: true, idealDurationMinutes: true, status: true, pauseReasons: true },
     });
 
     if (!task) {
@@ -166,9 +169,12 @@ export async function PATCH(
       }
     }
 
+    if (String(status) === "paused" || displayTask(task).status === "paused") {
+      return NextResponse.json({ message: "Use the timer to pause or resume first." }, { status: 409 });
+    }
     // Update task
     const updatedTask = await prisma.task.update({
-      where: { id: taskId },
+      where: { id: taskId, status: task.status },
       data: {
         status,
         ...(status === "completed" && { completedAt: new Date() }),

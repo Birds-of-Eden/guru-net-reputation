@@ -81,6 +81,7 @@ const truncateToWords = (text: string, maxWords = 2): string => {
 const STATUS_COLOR: Record<string, string> = {
   completed: "bg-emerald-500",
   qc_approved: "bg-teal-500",
+  paused: "bg-orange-100 text-orange-800 dark:bg-orange-950 dark:text-orange-300",
   in_progress: "bg-blue-500",
   pending: "bg-amber-500",
   reassigned: "bg-violet-500",

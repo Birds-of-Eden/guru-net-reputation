@@ -91,7 +91,7 @@ type Client = {
 
 type TaskStatus =
   | "pending"
-  | "in_progress"
+  | "in_progress" | "paused"
   | "completed"
   | "overdue"
   | "cancelled"
@@ -120,6 +120,7 @@ const toTitle = (s?: string | null) =>
 const statusTone: Record<string, string> = {
   pending:
     "bg-linear-to-r from-amber-50 to-orange-50 text-amber-800 border-amber-300 shadow-sm dark:from-amber-950/40 dark:to-orange-950/40 dark:text-amber-300 dark:border-amber-700",
+  paused: "bg-orange-100 text-orange-800",
   in_progress:
     "bg-linear-to-r from-blue-50 to-cyan-50 text-blue-800 border-blue-300 shadow-sm dark:from-blue-950/40 dark:to-cyan-950/40 dark:text-blue-300 dark:border-blue-700",
   completed:
@@ -398,6 +399,7 @@ export default function CreatePostingTasksPage() {
     tasks: [],
     countsByStatus: {
       pending: 0,
+      paused: 0,
       in_progress: 0,
       completed: 0,
       overdue: 0,
@@ -478,6 +480,7 @@ export default function CreatePostingTasksPage() {
         tasks: [],
         countsByStatus: {
           pending: 0,
+          paused: 0,
           in_progress: 0,
           completed: 0,
           overdue: 0,

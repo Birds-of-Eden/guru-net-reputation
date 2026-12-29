@@ -124,6 +124,11 @@ function statusBadge(status: string) {
         "bg-linear-to-r from-amber-400 to-orange-500 text-white shadow-lg shadow-amber-200/50",
       icon: <Clock className="w-3 h-3" />,
     },
+    paused: {
+      color:
+        "bg-linear-to-r from-orange-500 to-amber-500 text-white shadow-lg shadow-orange-200/50",
+      icon: <div className="w-3 h-3 rounded-full bg-white dark:bg-card" />,
+    },
     in_progress: {
       color:
         "bg-linear-to-r from-blue-500 to-cyan-500 text-white shadow-lg shadow-blue-200/50",
@@ -542,6 +547,7 @@ export default async function AgentPerformancePage({
 function calculatePerformanceMetrics(tasks: any[]) {
   const total = tasks.length;
   const completed = tasks.filter((t) => t.status === "completed").length;
+  const paused = tasks.filter(t => t.status === "paused").length;
   const inProgress = tasks.filter((t) => t.status === "in_progress").length;
   const pending = tasks.filter((t) => t.status === "pending").length;
   const overdue = tasks.filter((t) => t.status === "overdue").length;
@@ -585,6 +591,7 @@ function calculatePerformanceMetrics(tasks: any[]) {
   return {
     total,
     completed,
+    paused,
     inProgress,
     pending,
     overdue,
@@ -738,6 +745,7 @@ function PerformanceMetricsCard({
         <div className="grid grid-cols-2 md:grid-cols-4 xl:grid-cols-7 gap-4 mb-8">
           <KpiCard title="Total Tasks" value={metrics.total} tone="slate" />
           <KpiCard title="Completed" value={metrics.completed} tone="emerald" />
+          <KpiCard title="Paused" value={metrics.paused} tone="amber" />
           <KpiCard title="In Progress" value={metrics.inProgress} tone="blue" />
           <KpiCard title="Pending" value={metrics.pending} tone="amber" />
           <KpiCard title="Overdue" value={metrics.overdue} tone="red" />
@@ -872,6 +880,7 @@ function ClientPerformanceCard({
     total: tasks.length,
     pending: tasks.filter((t) => t.status === "pending").length,
     in_progress: tasks.filter((t) => t.status === "in_progress").length,
+    paused: tasks.filter((t) => t.status === "paused").length,
     completed: tasks.filter((t) => t.status === "completed").length,
     overdue: tasks.filter((t) => t.status === "overdue").length,
     qc_approved: tasks.filter((t) => t.status === "qc_approved").length,
@@ -938,6 +947,7 @@ function ClientPerformanceCard({
                 {clientStats.in_progress} Progress
               </Badge>
             )}
+            {clientStats.paused > 0 && <Badge className="bg-orange-600 text-white">{clientStats.paused} Paused</Badge>}
             {clientStats.overdue > 0 && (
               <Badge className="bg-linear-to-r from-red-500 to-rose-500 text-white shadow-lg shadow-red-200/50 px-2 py-1">
                 {clientStats.overdue} Overdue
@@ -1356,6 +1366,7 @@ function getClientStats(tasks: TaskWithDetails[]) {
   return {
     total,
     pending,
+    paused: count("paused"),
     in_progress,
     overdue,
     qc_approved,
@@ -1458,6 +1469,7 @@ function ClientAccordionItem({
                 {stats.in_progress} Progress
               </Badge>
             )}
+            {stats.paused > 0 && <Badge className="bg-orange-600 text-white">{stats.paused} Paused</Badge>}
             {stats.overdue > 0 && (
               <Badge className="px-2 py-0.5 bg-linear-to-r from-red-500 to-rose-500 text-white shadow">
                 {stats.overdue} Overdue

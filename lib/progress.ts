@@ -3,6 +3,7 @@
 interface TaskCounts {
   total: number
   pending: number
+  paused: number;
   in_progress: number
   completed: number
   overdue: number
@@ -26,6 +27,7 @@ export async function computeClientProgress(clientId: string): Promise<ComputePr
     const taskCounts: TaskCounts = {
       total: 0,
       pending: 0,
+      paused: 0,
       in_progress: 0,
       completed: 0,
       overdue: 0,
@@ -50,6 +52,7 @@ export async function computeClientProgress(clientId: string): Promise<ComputePr
       taskCounts: {
         total: 0,
         pending: 0,
+        paused: 0,
         in_progress: 0,
         completed: 0,
         overdue: 0,

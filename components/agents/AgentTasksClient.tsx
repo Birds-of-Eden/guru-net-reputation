@@ -18,7 +18,7 @@ import { CheckCircle, Globe, Star } from "lucide-react";
 type TaskLite = {
   id: string;
   name: string;
-  status: "pending" | "in_progress" | "completed" | "overdue" | "cancelled";
+  status: "pending" | "in_progress" | "paused" | "completed" | "overdue" | "cancelled";
   priority: "low" | "medium" | "high" | "urgent";
   dueDate: string | Date | null;
   createdAt: string | Date;
@@ -67,6 +67,7 @@ export default function AgentTasksClient({
       total: filteredTasks.length,
       pending: 0,
       in_progress: 0,
+      paused: 0,
       completed: 0,
       overdue: 0,
       cancelled: 0,
@@ -99,6 +100,7 @@ export default function AgentTasksClient({
       {/* KPI Cards */}
       <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-4">
         <KpiCard title="Total Tasks" value={counts.total} tone="slate" />
+        <KpiCard title="Paused" value={counts.paused} tone="amber" />
         <KpiCard title="In Progress" value={counts.in_progress} tone="blue" />
         <KpiCard title="Pending" value={counts.pending} tone="amber" />
         <KpiCard title="Completed" value={counts.completed} tone="emerald" />
@@ -268,6 +270,13 @@ function statusBadge(status: string) {
         "bg-linear-to-r from-amber-400 to-orange-500 text-white shadow-lg shadow-amber-200/50",
       icon: <span className="block w-3 h-3 rounded-full bg-white/80 dark:bg-card/80" />,
     },
+    paused: {
+      color:
+        "bg-linear-to-r from-orange-500 to-amber-500 text-white shadow-lg shadow-orange-200/50",
+      icon: (
+        <span className="block w-3 h-3 rounded-full bg-white dark:bg-card" />
+      ),
+    },
     in_progress: {
       color:
         "bg-linear-to-r from-blue-500 to-cyan-500 text-white shadow-lg shadow-blue-200/50",
@@ -354,6 +363,7 @@ function ClientTaskCard({
     total: tasks.length,
     pending: tasks.filter((t) => t.status === "pending").length,
     in_progress: tasks.filter((t) => t.status === "in_progress").length,
+    paused: tasks.filter((t) => t.status === "paused").length,
     completed: tasks.filter((t) => t.status === "completed").length,
     overdue: tasks.filter((t) => t.status === "overdue").length,
   };
@@ -404,6 +414,7 @@ function ClientTaskCard({
                 {clientStats.in_progress} In Progress
               </Badge>
             )}
+            {clientStats.paused > 0 && <Badge className="bg-orange-600 text-white">{clientStats.paused} Paused</Badge>}
             {clientStats.overdue > 0 && (
               <Badge className="bg-linear-to-r from-red-500 to-rose-500 text-white shadow-lg shadow-red-200/50 px-2 py-1">
                 {clientStats.overdue} Overdue

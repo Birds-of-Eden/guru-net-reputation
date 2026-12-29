@@ -145,7 +145,6 @@ export function Tasks({ clientData }: TasksProps) {
         "todo",
         "not_started",
         "on_hold",
-        "paused",
         "backlog",
       ].includes(s)
     )
@@ -334,6 +333,7 @@ export function Tasks({ clientData }: TasksProps) {
     clientData.tasks?.filter(
       (t) => normalizeStatus((t as any).status) === "completed",
     ).length || 0;
+  const pausedTasks = clientData.tasks?.filter(t => normalizeStatus(t.status) === "paused").length ?? 0;
   const inProgressTasks =
     clientData.tasks?.filter(
       (t) => normalizeStatus((t as any).status) === "in_progress",
@@ -409,6 +409,8 @@ export function Tasks({ clientData }: TasksProps) {
     switch (s) {
       case "completed":
         return <CheckCircle className="h-4 w-4 text-green-500" />;
+      case "paused":
+        return <AlertCircle className="h-4 w-4 text-orange-500" />;
       case "in_progress":
         return <Loader className="h-4 w-4 text-blue-500 animate-spin" />;
       case "pending":
@@ -425,6 +427,8 @@ export function Tasks({ clientData }: TasksProps) {
     switch (s) {
       case "completed":
         return "bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200";
+      case "paused":
+        return "bg-orange-100 text-orange-800 dark:bg-orange-950 dark:text-orange-300";
       case "in_progress":
         return "bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-200";
       case "pending":
@@ -527,7 +531,7 @@ export function Tasks({ clientData }: TasksProps) {
     ) || {};
 
   // Sort tasks: Completed → In Progress → Pending → Overdue, then priority, then due date
-  const STATUS_ORDER = ["completed", "in_progress", "pending", "overdue"];
+  const STATUS_ORDER = ["in_progress", "paused", "completed", "pending", "overdue"];
   const PRIORITY_ORDER = ["high", "medium", "low"];
   const sortTasks = (tasks: TaskItem[]) =>
     [...tasks].sort((a, b) => {
@@ -907,7 +911,7 @@ export function Tasks({ clientData }: TasksProps) {
                   {derivedProgress}%
                 </p>
                 <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-                  {completedTasks} completed / {inProgressTasks} in progress /{" "}
+                  {completedTasks} completed / {inProgressTasks} in progress / {pausedTasks} paused /{" "}
                   {pendingTasks + overdueTasks} pending
                 </p>
               </div>
@@ -1149,6 +1153,7 @@ export function Tasks({ clientData }: TasksProps) {
                           }{" "}
                           doing
                         </Badge>
+                        <Badge className="bg-orange-100 text-orange-800">{tasks.filter(t => normalizeStatus(t.status) === "paused").length} paused</Badge>
                       </div>
                     </div>
                   </AccordionTrigger>

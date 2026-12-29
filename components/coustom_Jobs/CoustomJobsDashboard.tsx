@@ -294,6 +294,8 @@ export default function CustomJobsDashboard() {
         return "bg-blue-100 text-blue-800 hover:bg-blue-100 dark:bg-blue-900/40 dark:text-blue-300 dark:hover:bg-blue-900/40";
       case "pending":
         return "bg-amber-100 text-amber-800 hover:bg-amber-100 dark:bg-amber-900/40 dark:text-amber-300 dark:hover:bg-amber-900/40";
+      case "paused":
+        return "bg-orange-100 text-orange-800 dark:bg-orange-950 dark:text-orange-300";
       case "in_progress":
         return "bg-blue-500 text-white hover:bg-blue-500";
       case "completed":
@@ -387,6 +389,7 @@ export default function CustomJobsDashboard() {
                   <SelectItem value="approved">Approved</SelectItem>
                   <SelectItem value="pending">Pending</SelectItem>
                   <SelectItem value="in_progress">In Progress</SelectItem>
+                  <SelectItem value="paused">Paused</SelectItem>
                   <SelectItem value="completed">Completed</SelectItem>
                   <SelectItem value="qc_approved">QC Approved</SelectItem>
                 </SelectContent>

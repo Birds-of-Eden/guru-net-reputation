@@ -60,7 +60,7 @@ type Task = {
   name: string;
   status:
     | "pending"
-    | "in_progress"
+    | "in_progress" | "paused"
     | "completed"
     | "overdue"
     | "cancelled"
@@ -188,6 +188,7 @@ async function copyToClipboard(v?: string | null, label?: string) {
 const statusColor = (s: Task["status"]) =>
   ({
     pending: "bg-amber-100 text-amber-800 border-amber-200 dark:bg-amber-900/40 dark:text-amber-300 dark:border-amber-800",
+    paused: "bg-orange-100 text-orange-800 dark:bg-orange-950 dark:text-orange-300",
     in_progress: "bg-sky-100 text-sky-800 border-sky-200 dark:bg-sky-900/40 dark:text-sky-300 dark:border-sky-800",
     completed: "bg-emerald-100 text-emerald-800 border-emerald-200 dark:bg-emerald-900/40 dark:text-emerald-300 dark:border-emerald-800",
     overdue: "bg-rose-100 text-rose-800 border-rose-200 dark:bg-rose-900/40 dark:text-rose-300 dark:border-rose-800",
@@ -542,6 +543,7 @@ export default function CreatedTasksPage() {
                   <SelectItem value="all">All Statuses</SelectItem>
                   <SelectItem value="pending">Pending</SelectItem>
                   <SelectItem value="in_progress">In Progress</SelectItem>
+                  <SelectItem value="paused">Paused</SelectItem>
                   <SelectItem value="qc_approved">QC Approved</SelectItem>
                   <SelectItem value="completed">Completed</SelectItem>
                   <SelectItem value="overdue">Overdue</SelectItem>

@@ -1,5 +1,6 @@
 // app/api/tasks/client/[clientId]/all/route.ts
 import { type NextRequest, NextResponse } from "next/server";
+import { displayTask } from "@/lib/task-pause";
 import prisma from "@/lib/prisma";
 import { tasksWithoutRemovedAssets } from "@/lib/template-site-assets";
 import { attachQcReviewers } from "@/lib/task-completion";
@@ -34,6 +35,7 @@ export async function GET(
         name: true,
         priority: true,
         status: true,
+        pauseReasons: true,
         taskType: true,
         assignmentId: true,
         dueDate: true,
@@ -63,7 +65,10 @@ export async function GET(
       orderBy: [{ status: "asc" }, { priority: "desc" }, { dueDate: "asc" }],
     });
 
-    const withQc = await attachQcReviewers(tasks);
+    const withQc = await attachQcReviewers(tasks.map(row => {
+      const { pauseReasons: _history, ...task } = displayTask(row);
+      return task;
+    }));
     return NextResponse.json(withQc.map(({ qcReview: _qc, assignmentId, taskType, ...task }) => ({
       ...task,
       name: currentAssetTaskName({ ...task, assignmentId, taskType }),

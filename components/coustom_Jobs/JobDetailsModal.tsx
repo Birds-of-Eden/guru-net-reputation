@@ -40,6 +40,8 @@ function getStatusColor(status?: string) {
       return "bg-emerald-500/10 text-emerald-700 border-emerald-200 dark:text-emerald-300 dark:border-emerald-800";
     case "completed":
       return "bg-green-500/10 text-green-700 border-green-200 dark:text-green-300 dark:border-green-800";
+    case "paused":
+      return "bg-orange-100 text-orange-800 dark:bg-orange-950 dark:text-orange-300";
     case "in_progress":
       return "bg-blue-500/10 text-blue-700 border-blue-200 dark:text-blue-300 dark:border-blue-800";
     case "pending":

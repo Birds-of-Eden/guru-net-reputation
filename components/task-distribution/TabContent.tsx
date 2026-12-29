@@ -71,7 +71,7 @@ function formatAgentLabel(
   const r = byStatus["reassigned"] ?? 0;
   return `${displayName(
     a
-  )} • ${activeCount} active (P:${p} | IP:${ip} | O:${o} | R:${r}) • W:${weightedScore}`;
+  )} • ${activeCount} active (P:${p} | IP:${ip} | Paused: ${byStatus.paused ?? 0} | O:${o} | R:${r}) • W:${weightedScore}`;
 }
 
 export function TabContent({

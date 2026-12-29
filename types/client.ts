@@ -208,6 +208,7 @@ export type TaskStatusCounts = {
   total: number;
   pending: number;
   in_progress: number;
+  paused?: number;
   completed: number;
   overdue: number;
   cancelled: number;

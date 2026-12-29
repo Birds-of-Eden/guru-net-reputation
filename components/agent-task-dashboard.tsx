@@ -39,6 +39,7 @@ import {
   Grid,
   CheckCircle,
   AlertCircle,
+  Pause,
   Play,
   RotateCcw,
   CheckCheck,
@@ -63,6 +64,7 @@ const ClientTasksView = lazy(() =>
 interface TaskCounts {
   total: number;
   pending: number;
+  paused: number;
   in_progress: number;
   completed: number;
   overdue: number;
@@ -117,6 +119,7 @@ interface GlobalTimerLock {
 const EMPTY_COUNTS: TaskCounts = {
   total: 0,
   pending: 0,
+  paused: 0,
   in_progress: 0,
   completed: 0,
   overdue: 0,
@@ -129,6 +132,7 @@ function mergeCounts(partial?: Partial<TaskCounts>): TaskCounts {
   return {
     total: partial?.total ?? 0,
     pending: partial?.pending ?? 0,
+    paused: partial?.paused ?? 0,
     in_progress: partial?.in_progress ?? 0,
     completed: partial?.completed ?? 0,
     overdue: partial?.overdue ?? 0,
@@ -234,6 +238,7 @@ export default function AgentDashboard({ agentId }: AgentDashboardProps) {
         });
 
         normalized.sort((a, b) =>
+          Number(pickCounts(b).in_progress > 0) - Number(pickCounts(a).in_progress > 0) ||
           Number(a.progress === 100) - Number(b.progress === 100) ||
           (b.latestOpenTask ?? 0) - (a.latestOpenTask ?? 0) ||
           a.name.localeCompare(b.name) ||
@@ -284,6 +289,7 @@ export default function AgentDashboard({ agentId }: AgentDashboardProps) {
 
       const matchesProgress =
         progressFilter === "all" ||
+        (progressFilter === "paused" && pickCounts(client).paused > 0) ||
         (progressFilter === "completed" && client.progress === 100) ||
         (progressFilter === "in_progress" &&
           client.progress > 0 &&
@@ -312,6 +318,7 @@ export default function AgentDashboard({ agentId }: AgentDashboardProps) {
         acc.totalClients += 1;
         acc.totalTasks += c.total;
         acc.completed += c.completed;
+        acc.paused += c.paused;
         acc.in_progress += c.in_progress;
         acc.pending += c.pending;
         acc.overdue += c.overdue;
@@ -324,6 +331,7 @@ export default function AgentDashboard({ agentId }: AgentDashboardProps) {
         totalClients: 0,
         totalTasks: 0,
         completed: 0,
+        paused: 0,
         in_progress: 0,
         pending: 0,
         overdue: 0,
@@ -504,7 +512,7 @@ export default function AgentDashboard({ agentId }: AgentDashboardProps) {
       </div>
 
       {/* Expanded Stats Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mt-8 mb-8">
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-6 mt-8 mb-8">
         <StatCard
           title="Total Clients"
           value={totalStats.totalClients}
@@ -521,6 +529,7 @@ export default function AgentDashboard({ agentId }: AgentDashboardProps) {
           value={totalStats.in_progress}
           icon={<Play className="h-5 w-5" />}
         />
+        <StatCard title="Paused" value={totalStats.paused} icon={<Pause className="h-5 w-5" />} />
         <StatCard
           title="Overdue"
           value={totalStats.overdue}
@@ -599,6 +608,7 @@ export default function AgentDashboard({ agentId }: AgentDashboardProps) {
                   <SelectItem value="all">All Progress</SelectItem>
                   <SelectItem value="completed">Completed (100%)</SelectItem>
                   <SelectItem value="in_progress">In Progress</SelectItem>
+                  <SelectItem value="paused">Paused</SelectItem>
                   <SelectItem value="not_started">Not Started (0%)</SelectItem>
                 </SelectContent>
               </Select>
@@ -729,6 +739,7 @@ export default function AgentDashboard({ agentId }: AgentDashboardProps) {
                             value={counts.in_progress}
                             tone="warn"
                           />
+                          <StatusChip label="Paused" value={counts.paused} tone="warn" />
                           <StatusChip
                             label="Pending"
                             value={counts.pending}
@@ -911,6 +922,7 @@ export default function AgentDashboard({ agentId }: AgentDashboardProps) {
                                   value={c.in_progress}
                                   tone="warn"
                                 />
+                                <Pill label="Paused" value={c.paused} tone="warn" />
                                 <Pill
                                   label="P"
                                   value={c.pending}

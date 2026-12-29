@@ -42,7 +42,8 @@ export default function TaskDialogs({
   clientId,
   clientName,
   clientEmail,
-  pausedTimer,
+  pausedTimer: fallbackTimer,
+  pausedTimers,
   refreshTasks,
   stopTimer,
 }: {
@@ -86,10 +87,12 @@ export default function TaskDialogs({
   clientName: string;
   clientEmail?: string;
   pausedTimer: TimerState | null;
+  pausedTimers?: TimerState[];
   refreshTasks: () => Promise<void>;
   stopTimer: (taskId: string) => TimerState | undefined;
 }) {
   // ✅ Categories where only completion link should be shown (no credentials)
+  const pausedTimer = pausedTimers?.find(t => t.taskId === taskToComplete?.id) ?? fallbackTimer;
   const ASSETLESS_SET = new Set([
     "social activity",
     "blog posting",

@@ -233,7 +233,6 @@ export function ClientDashboard({
         "todo",
         "not_started",
         "on_hold",
-        "paused",
         "backlog",
       ].includes(s)
     )

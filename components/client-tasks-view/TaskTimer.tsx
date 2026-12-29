@@ -26,6 +26,8 @@ import { toast } from "sonner";
 
 const PAUSE_REASONS = [
   { id: "rest", label: "Rest Break" },
+  { id: "gmailbanned", label: "Mail Banned" },
+  { id: "siteBanned", label: "Site Banned" },
   { id: "meal", label: "Meal Break" },
   { id: "health", label: "Health Break" },
   { id: "bathroom", label: "Bathroom Break" },
@@ -39,6 +41,7 @@ export default function TaskTimer({
   task,
   timerState,
   pausedTimer, // 👈 new
+  pausedTimers = [],
   onStartTimer,
   onPauseTimer,
   onRequestComplete,
@@ -47,12 +50,14 @@ export default function TaskTimer({
   task: Task;
   timerState: TimerState | null;
   pausedTimer: TimerState | null; // 👈 new
+  pausedTimers?: TimerState[];
   onStartTimer: (taskId: string) => void;
-  onPauseTimer: (taskId: string, pausedAt?: number) => void;
+  onPauseTimer: (taskId: string, pausedAt?: number, patch?: Partial<Task>) => void;
   onRequestComplete: (task: Task) => void;
   formatTimerDisplay: (seconds: number) => string;
 }) {
   const [isPauseModalOpen, setIsPauseModalOpen] = useState(false);
+  const [pauseNote, setPauseNote] = useState("");
   const [selectedReason, setSelectedReason] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -67,29 +72,49 @@ export default function TaskTimer({
 
   const isActive = timerState?.taskId === task.id;
   const isRunning = isActive && timerState?.isRunning;
+  const taskPausedTimer = pausedTimers.find((timer) => timer.taskId === task.id) ??
+    (pausedTimer?.taskId === task.id ? pausedTimer : null);
 
   // 👇 recognize paused snapshot even when not active
   const isPausedHere =
-    !isActive && pausedTimer?.taskId === task.id && !pausedTimer?.isRunning;
+    !isRunning && taskPausedTimer !== null && !taskPausedTimer.isRunning;
+  const last = task.pauseReasons?.at(-1);
+  const paused = task.status === "paused";
+  const waiting = paused && !last?.approval ? "Awaiting pause approval"
+    : paused && last?.resumeRequest && !last.resumeRequest.approval ? "Awaiting resume approval" : "";
+  const requestResume = paused && !last?.resumeRequest;
+  const latestPauseReason = isPausedHere
+    ? [...(task.pauseReasons ?? [])]
+        .filter((entry) => entry?.reason && !["__START__", "__RESUME__"].includes(entry.reason))
+        .sort((a, b) => new Date(b.timestamp ?? 0).getTime() - new Date(a.timestamp ?? 0).getTime())[0]
+        ?.reason ?? null
+    : null;
+  const pauseReasonLabel = latestPauseReason?.startsWith("__AUTO_PAUSE__")
+    ? latestPauseReason.includes("OFFLINE")
+      ? "Network disconnected"
+      : latestPauseReason.includes("UNLOAD")
+        ? "Browser closed or refreshed"
+        : "Timer paused automatically"
+    : latestPauseReason;
 
   const total = (task.idealDurationMinutes ?? 0) * 60;
 
   const remainingSeconds = isActive
     ? timerState!.remainingSeconds
     : isPausedHere
-    ? pausedTimer!.remainingSeconds
+    ? taskPausedTimer!.remainingSeconds
     : total;
 
   const progress =
     ((isActive
       ? (timerState!.totalSeconds || total) - timerState!.remainingSeconds
       : isPausedHere
-      ? (pausedTimer!.totalSeconds || total) - pausedTimer!.remainingSeconds
+      ? (taskPausedTimer!.totalSeconds || total) - taskPausedTimer!.remainingSeconds
       : 0) /
       (isActive
         ? timerState!.totalSeconds || total
         : isPausedHere
-        ? pausedTimer!.totalSeconds || total
+        ? taskPausedTimer!.totalSeconds || total
         : total)) *
     100;
 
@@ -101,7 +126,7 @@ export default function TaskTimer({
     : isPausedHere
     ? Math.max(
         0,
-        (pausedTimer!.totalSeconds || total) - pausedTimer!.remainingSeconds
+        (taskPausedTimer!.totalSeconds || total) - taskPausedTimer!.remainingSeconds
       )
     : 0;
 
@@ -110,7 +135,7 @@ export default function TaskTimer({
   };
 
   const handlePauseConfirm = async () => {
-    if (!selectedReason) return;
+    if (!selectedReason || !pauseNote.trim()) return;
 
     setIsSubmitting(true);
     try {
@@ -124,6 +149,7 @@ export default function TaskTimer({
           reason:
             PAUSE_REASONS.find((r) => r.id === selectedReason)?.label ||
             selectedReason,
+          note: pauseNote.trim(),
           timestamp: pauseTimestamp,
         }),
       });
@@ -133,9 +159,10 @@ export default function TaskTimer({
         const pausedAtMs = Number.isFinite(parsedPausedAt)
           ? parsedPausedAt
           : Date.now();
-        onPauseTimer(task.id, pausedAtMs);
+        onPauseTimer(task.id, pausedAtMs, await response.json());
         setIsPauseModalOpen(false);
         setSelectedReason("");
+        setPauseNote("");
       } else {
         const errorText = await response.text();
         console.error("Failed to pause task:", {
@@ -187,7 +214,7 @@ export default function TaskTimer({
           {formatTimerDisplay(displayTime)}
         </div>
 
-        {isActive && (
+        {isRunning && (
           <>
             <div className="h-1.5 w-20 overflow-hidden rounded-full bg-muted">
               <div
@@ -212,32 +239,31 @@ export default function TaskTimer({
         )}
 
         {isPausedHere && !isRunning && (
-          <div className="text-[11px] font-semibold text-amber-600 dark:text-amber-400">
-            PAUSED
+          <div className="flex max-w-36 flex-col items-center text-center text-[11px] leading-tight text-amber-600 dark:text-amber-400">
+            <span className="font-semibold">PAUSED</span>
+            {pauseReasonLabel && <span className="mt-0.5 break-words">{pauseReasonLabel}</span>}
           </div>
         )}
       </div>
 
       <div className="flex w-full items-center justify-center gap-2 border-t border-border/70 pt-2">
-        {!isRunning ? (
+        {waiting ? (
+          <span className="text-xs text-orange-600">{waiting}</span>
+        ) : !isRunning ? (
           <Button
             variant="ghost"
             size="sm"
             onClick={() => onStartTimer(task.id)}
-            className="h-8 w-8 rounded-md p-0 hover:bg-green-100 dark:hover:bg-green-900/30"
+            className={paused ? "h-auto px-2 py-1 text-xs text-green-700 dark:text-green-400" : "h-8 w-8 rounded-md p-0 hover:bg-green-100 dark:hover:bg-green-900/30"}
             disabled={
               task.status === "completed" ||
               task.status === "cancelled" ||
               // 🚫 another task running
-              (timerState?.isRunning && timerState.taskId !== task.id) ||
-              // 🚫 another task paused
-              (!!pausedTimer &&
-                !pausedTimer.isRunning &&
-                pausedTimer.taskId !== task.id)
+              (timerState?.isRunning && timerState.taskId !== task.id)
             }
-            title="Start timer"
+            title={requestResume ? "Request resume" : paused ? "Resume timer" : "Start timer"}
           >
-            <Play className="h-4 w-4 text-green-600 dark:text-green-400" />
+            {paused ? (requestResume ? "Request resume" : "Resume") : <Play className="h-4 w-4 text-green-600 dark:text-green-400" />}
           </Button>
         ) : (
           <Button
@@ -251,7 +277,7 @@ export default function TaskTimer({
           </Button>
         )}
 
-        {isActive && (
+        {isRunning && (
           <Button
             variant="ghost"
             size="sm"
@@ -272,7 +298,7 @@ export default function TaskTimer({
               Pause Task
             </DialogTitle>
             <DialogDescription className="text-sm text-slate-600 dark:text-slate-300">
-              Please select a reason for pausing this task.
+              Choose a reason and add a note for your reviewer.
             </DialogDescription>
           </DialogHeader>
 
@@ -314,6 +340,13 @@ export default function TaskTimer({
                   </Select>
                 </div>
               </div>
+              <label className="grid gap-2 text-sm font-medium">
+                Pause note (required)
+                <textarea rows={3} required disabled={isSubmitting} value={pauseNote}
+                  onChange={event => setPauseNote(event.target.value)}
+                  placeholder="Explain why you need to pause this task."
+                  className="w-full rounded-lg border bg-background p-3 text-sm font-normal" />
+              </label>
             </div>
           </div>
 
@@ -332,7 +365,7 @@ export default function TaskTimer({
             <Button
               type="button"
               onClick={handlePauseConfirm}
-              disabled={!selectedReason || isSubmitting}
+              disabled={!selectedReason || !pauseNote.trim() || isSubmitting}
               className="rounded-xl bg-linear-to-r from-orange-600 to-amber-600 hover:from-orange-600 hover:to-amber-600
                    text-white shadow disabled:opacity-60"
             >

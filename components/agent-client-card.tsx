@@ -55,6 +55,8 @@ export function AgentClientCard({ client, onViewTasks, onViewDetails }: AgentCli
     switch (type) {
       case "pending":
         return <Clock className="h-4 w-4 text-amber-600 dark:text-amber-400" />
+      case "paused":
+        return <Clock className="h-4 w-4 text-orange-600" />
       case "in_progress":
         return <Play className="h-4 w-4 text-blue-600 dark:text-blue-400" />
       case "completed":

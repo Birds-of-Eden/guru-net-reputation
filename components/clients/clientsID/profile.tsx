@@ -492,6 +492,8 @@ export function Profile({
     switch ((status ?? "").toLowerCase()) {
       case "active":
         return "bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200";
+      case "paused":
+        return "bg-orange-100 text-orange-800 dark:bg-orange-950 dark:text-orange-300";
       case "in_progress":
         return "bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-200";
       case "pending":
@@ -560,7 +562,6 @@ export function Profile({
         "todo",
         "not_started",
         "on_hold",
-        "paused",
         "backlog",
       ].includes(s)
     )

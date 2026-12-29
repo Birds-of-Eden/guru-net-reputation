@@ -60,6 +60,7 @@ function getTaskStatusCounts(tasks: Client["tasks"] = []): TaskStatusCounts {
     total: tasks.length,
     pending: tasks.filter((t) => t.status === "pending").length,
     in_progress: tasks.filter((t) => t.status === "in_progress").length,
+    paused: tasks.filter((t) => t.status === "paused").length,
     completed: tasks.filter((t) => t.status === "completed").length,
     overdue: tasks.filter((t) => t.status === "overdue").length,
     cancelled: tasks.filter((t) => t.status === "cancelled").length,
@@ -407,6 +408,11 @@ export default function ClientDetailsPage({ clientId }: { clientId: string }) {
                         text: "text-emerald-700 dark:text-emerald-300",
                         icon: "text-emerald-600 dark:text-emerald-400",
                       },
+                      paused: {
+                        color: "bg-orange-100 dark:bg-orange-900/40",
+                        text: "text-orange-700 dark:text-orange-300",
+                        icon: "text-orange-600 dark:text-orange-400",
+                      },
                       in_progress: {
                         color: "bg-blue-100 dark:bg-blue-900/40",
                         text: "text-blue-700 dark:text-blue-300",
@@ -475,6 +481,7 @@ export default function ClientDetailsPage({ clientId }: { clientId: string }) {
                           className={
                             task.status === "completed"
                               ? "bg-emerald-100 text-emerald-700 border-emerald-200 hover:bg-emerald-100 dark:bg-emerald-900/40 dark:text-emerald-300 dark:border-emerald-800 dark:hover:bg-emerald-900/40"
+                              : task.status === "paused" ? "bg-orange-100 text-orange-800"
                               : task.status === "in_progress"
                                 ? "bg-blue-100 text-blue-700 border-blue-200 hover:bg-blue-100 dark:bg-blue-900/40 dark:text-blue-300 dark:border-blue-800 dark:hover:bg-blue-900/40"
                                 : task.status === "pending"

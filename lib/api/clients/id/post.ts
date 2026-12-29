@@ -542,6 +542,7 @@ export async function POST(
         const total =
           baseCounts.pending +
           baseCounts.in_progress +
+          baseCounts.paused +
           baseCounts.completed +
           baseCounts.overdue +
           baseCounts.cancelled +
@@ -564,6 +565,7 @@ export async function POST(
             completed: baseCounts.completed,
             pending: baseCounts.pending,
             in_progress: baseCounts.in_progress,
+            paused: baseCounts.paused,
             overdue: baseCounts.overdue,
             cancelled: baseCounts.cancelled,
             reassigned: baseCounts.reassigned,

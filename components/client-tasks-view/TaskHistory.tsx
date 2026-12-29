@@ -104,6 +104,7 @@ type HistoryResult = {
   page: number;
   total: number;
   averages: Pick<TaskHistoryRow, "idealDurationMinutes" | "actualDurationMinutes" | "qcTotalScore">;
+  totals: Pick<TaskHistoryRow, "actualDurationMinutes">;
 };
 
 const pageSize = 25;
@@ -199,6 +200,7 @@ export default function TaskHistory({ agentId }: { agentId: string }) {
   const avgQc = data?.averages.qcTotalScore ?? null;
   const avgIdeal = data?.averages.idealDurationMinutes ?? null;
   const avgActual = data?.averages.actualDurationMinutes ?? null;
+  const totalActual = data?.totals.actualDurationMinutes ?? null;
 
   const efficiency = (avgIdeal !== null && avgActual !== null && avgActual > 0) ?
     Math.min(100, (avgIdeal / avgActual) * 100) : 0;
@@ -416,7 +418,7 @@ export default function TaskHistory({ agentId }: { agentId: string }) {
       )}
 
       {/* Summary Cards - Use a clean card elevation */}
-      <div className="mb-8 grid grid-cols-1 gap-4 min-[400px]:grid-cols-2 xl:grid-cols-4">
+      <div className="mb-8 grid grid-cols-1 gap-4 min-[400px]:grid-cols-2 xl:grid-cols-5">
         <div className="rounded-xl border border-gray-200 bg-white p-5 shadow-md hover:shadow-lg transition-shadow duration-300 dark:border-border dark:bg-card">
           <div className="flex items-center">
             <div className="rounded-xl bg-indigo-100 p-3 mr-4 dark:bg-indigo-900/40">
@@ -444,6 +446,22 @@ export default function TaskHistory({ agentId }: { agentId: string }) {
               <p className="text-2xl font-bold text-gray-900 dark:text-foreground">
                 {avgQc !== null ? avgQc.toFixed(1) : "N/A"}
                 <span className="text-sm font-normal text-gray-400 ml-1 dark:text-muted-foreground">/100</span>
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <div className="rounded-xl border border-gray-200 bg-white p-5 shadow-md hover:shadow-lg transition-shadow duration-300 dark:border-border dark:bg-card">
+          <div className="flex items-center">
+            <div className="rounded-xl bg-blue-100 p-3 mr-4 dark:bg-blue-900/40">
+              <svg className="w-6 h-6 text-blue-600 dark:text-blue-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 6v6l4 2m5-2a9 9 0 11-18 0 9 9 0 0118 0z" />
+              </svg>
+            </div>
+            <div>
+              <p className="text-sm font-medium text-gray-500 dark:text-muted-foreground">Total Time (Actual)</p>
+              <p className="text-2xl font-bold text-gray-900 dark:text-foreground">
+                {totalActual !== null ? formatMinutes(totalActual) : "—"}
               </p>
             </div>
           </div>

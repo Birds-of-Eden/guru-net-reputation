@@ -84,6 +84,7 @@ export interface Task {
   status:
     | "pending"
     | "in_progress"
+    | "paused"
     | "completed"
     | "overdue"
     | "cancelled"
@@ -102,6 +103,10 @@ export interface Task {
     timestamp?: string | null;
     durationInSeconds?: number | null;
     pausedBy?: string | null;
+    id?: string;
+    approval?: { at: string };
+    agentNote?: string;
+    resumeRequest?: { by: string; at: string; approval?: { at: string } };
   }> | null;
 
   // ✅ NEW: reassignment notes from agents endpoint
@@ -162,6 +167,7 @@ export interface TaskStats {
   total: number;
   pending: number;
   inProgress: number;
+  paused: number;
   completed: number;
   overdue: number;
   cancelled: number;
@@ -208,7 +214,7 @@ interface Agent {
 // ===== Storage keys =====
 const API_PAGE_SIZE = 100; // Keep requests within the API's bounded page limit.
 const RUN_KEY = "runningTaskTimer"; // only the actively running timer
-const PAUSE_KEY = "pausedTaskTimer"; // at most one paused task
+const PAUSE_KEY = "pausedTaskTimer";
 const LOCK_KEY = "globalTimerLock"; // navigation lock
 const REFRESH_RECOVERY_KEY = "runningTaskTimerRefreshRecovery";
 const TIMER_EVENT_QUEUE_KEY = "taskTimerEventQueue";
@@ -221,6 +227,18 @@ const AUTO_PAUSE_THRESHOLD_MS = 2 * 60 * 1000;
 const EXCLUDED_CATEGORIES = ["Social Communication"];
 
 type StoredTimer = TimerState & { savedAt?: number; agentId?: string };
+type StoredPausedTimers = StoredTimer[];
+const pauseStorageKey = (clientId: string) => `${PAUSE_KEY}:${clientId}`;
+function readPausedTimers(key: string): StoredPausedTimers {
+  try {
+    const raw = localStorage.getItem(key);
+    if (!raw) return [];
+    const value = JSON.parse(raw);
+    return Array.isArray(value) ? value : value?.taskId ? [value] : [];
+  } catch {
+    return [];
+  }
+}
 type QueuedTimerEvent = { taskId: string; reason: string; timestamp: string };
 
 async function fetchAllTaskPages(url: string) {
@@ -239,6 +257,10 @@ async function fetchAllTaskPages(url: string) {
     return response.json();
   };
 
+  // Legacy pauses still have in_progress or overdue in storage.
+  const filter = firstUrl.searchParams.get("status");
+  const timerFilter = filter && ["paused", "in_progress", "overdue"].includes(filter);
+  if (timerFilter) firstUrl.searchParams.delete("status");
   const firstPage = await fetchPage(firstUrl);
   const pages = [firstPage];
   for (let page = 2; page <= firstPage.totalPages; page += 1) {
@@ -253,7 +275,10 @@ async function fetchAllTaskPages(url: string) {
     seen.add(task.id);
     return true;
   });
-  return { ...firstPage, tasks };
+  const visible = timerFilter ? tasks.filter((task: Task) => task.status === filter) : tasks;
+  const counts: Record<string, number> = { total: visible.length };
+  for (const task of visible) counts[task.status] = (counts[task.status] ?? 0) + 1;
+  return { ...firstPage, tasks: visible, counts, total: visible.length };
 }
 
 /* =========================
@@ -347,6 +372,35 @@ const calculateElapsedSeconds = (
   return Math.floor(elapsedMs / 1000);
 };
 
+const timerStateFromHistory = (
+  task: Task,
+  agentId: string,
+  nowMs = Date.now(),
+): TimerState | null => {
+  if (!task.idealDurationMinutes || !Array.isArray(task.pauseReasons)) return null;
+  const events = buildTimerEvents(task);
+  const last = events[events.length - 1];
+  if (!last) return null;
+
+  const isRunning = last.type === "resume";
+  const totalSeconds = task.idealDurationMinutes * 60;
+  const elapsedSeconds = calculateElapsedSeconds(task, undefined, nowMs);
+  const currentRunSeconds = isRunning ? Math.max(0, Math.floor((nowMs - last.ts) / 1000)) : 0;
+  const baseSpentSeconds = Math.max(0, elapsedSeconds - currentRunSeconds);
+
+  return {
+    taskId: task.id,
+    remainingSeconds: totalSeconds - elapsedSeconds,
+    isRunning,
+    totalSeconds,
+    isGloballyLocked: isRunning,
+    lockedByAgent: agentId,
+    startedAt: isRunning ? last.ts : undefined,
+    pausedAt: isRunning ? undefined : last.ts,
+    baseSpentSeconds,
+  };
+};
+
 const calculateRemainingSeconds = (
   task: Task | null | undefined,
   timer: TimerState,
@@ -401,6 +455,11 @@ const getStatusBadge = (status: string) => {
         "bg-slate-100 text-slate-700 hover:bg-slate-200 dark:bg-slate-800/50 dark:text-slate-400 border-slate-300 dark:border-slate-700 dark:hover:bg-muted",
       icon: Clock,
       label: "Pending",
+    },
+    paused: {
+      className: "bg-orange-100 text-orange-800 border-orange-300 dark:bg-orange-950 dark:text-orange-300",
+      icon: Clock,
+      label: "PAUSED",
     },
     in_progress: {
       className:
@@ -519,6 +578,7 @@ export function ClientTasksView({
     total: 0,
     pending: 0,
     inProgress: 0,
+    paused: 0,
     completed: 0,
     overdue: 0,
     cancelled: 0,
@@ -541,6 +601,7 @@ export function ClientTasksView({
   const [isStatusModalOpen, setIsStatusModalOpen] = useState(false);
   const [isClientModalOpen, setIsClientModalOpen] = useState(false);
   const [pausedTimer, setPausedTimer] = useState<TimerState | null>(null); // new
+  const [pausedTimers, setPausedTimers] = useState<TimerState[]>([]);
 
   useEffect(() => {
     pinnedTaskRef.current = pinnedTask;
@@ -570,6 +631,9 @@ export function ClientTasksView({
             case "pending":
               next.pending = Math.max(0, next.pending - 1);
               break;
+            case "paused":
+              next.paused = Math.max(0, next.paused - 1);
+              break;
             case "in_progress":
               next.inProgress = Math.max(0, next.inProgress - 1);
               break;
@@ -597,6 +661,9 @@ export function ClientTasksView({
           switch (s) {
             case "pending":
               next.pending += 1;
+              break;
+            case "paused":
+              next.paused += 1;
               break;
             case "in_progress":
               next.inProgress += 1;
@@ -690,6 +757,7 @@ export function ClientTasksView({
     fetchAllTaskPages,
     {
       keepPreviousData: true,
+      refreshInterval: tasks.some(t => t.status === "paused" && !t.pauseReasons?.at(-1)?.resumeRequest?.approval) ? 15000 : 0,
     },
   );
 
@@ -785,6 +853,7 @@ export function ClientTasksView({
       total: serverCounts.total ?? 0,
       pending: serverCounts.pending ?? 0,
       inProgress: serverCounts.in_progress ?? 0,
+      paused: serverCounts.paused ?? 0,
       completed: serverCounts.completed ?? 0,
       overdue: serverCounts.overdue ?? 0,
       cancelled: serverCounts.cancelled ?? 0,
@@ -817,43 +886,42 @@ export function ClientTasksView({
 
   const loadPausedFromStorage = useCallback(() => {
     try {
-      const raw = localStorage.getItem("pausedTaskTimer"); // PAUSE_KEY
-      if (raw) {
-        const p = JSON.parse(raw) as TimerState & {
-          savedAt?: number;
-          agentId?: string;
-        };
-        const startedAt = Number.isFinite(p.startedAt)
-          ? p.startedAt
-          : Number.isFinite(p.savedAt)
-            ? p.savedAt
-            : undefined;
-
-        const pausedAt = Number.isFinite(p.pausedAt)
-          ? p.pausedAt
-          : Number.isFinite(p.savedAt)
-            ? p.savedAt
-            : Date.now();
-
-        const totalSeconds = isFiniteNumber(p.totalSeconds) ? p.totalSeconds : 0;
-        const remainingSeconds = isFiniteNumber(p.remainingSeconds)
-          ? p.remainingSeconds
-          : 0;
-        const baseSpentSeconds = isFiniteNumber(p.baseSpentSeconds)
-          ? p.baseSpentSeconds
-          : Math.max(0, totalSeconds - remainingSeconds);
-
+      const saved = readPausedTimers(pauseStorageKey(clientId));
+      const savedByTask = new Map(saved.map((timer) => [timer.taskId, timer]));
+      for (const task of tasksRef.current) {
+        if (!["in_progress", "paused"].includes(task.status) || savedByTask.has(task.id)) continue;
+        const fromHistory = timerStateFromHistory(task, agentId);
+        if (fromHistory && !fromHistory.isRunning) savedByTask.set(task.id, fromHistory);
+      }
+      const normalizedTimers = [...savedByTask.values()].map((timer) => ({
+        ...timer,
+        isRunning: false,
+        isGloballyLocked: false,
+        pausedAt: Number.isFinite(timer.pausedAt) ? timer.pausedAt : timer.savedAt ?? Date.now(),
+        totalSeconds: isFiniteNumber(timer.totalSeconds) ? timer.totalSeconds : 0,
+        remainingSeconds: isFiniteNumber(timer.remainingSeconds) ? timer.remainingSeconds : 0,
+        baseSpentSeconds: isFiniteNumber(timer.baseSpentSeconds)
+          ? timer.baseSpentSeconds
+          : Math.max(0, (timer.totalSeconds ?? 0) - (timer.remainingSeconds ?? 0)),
+      }));
+      const mergedSaved = [...savedByTask.values()];
+      if (mergedSaved.length) {
+        localStorage.setItem(pauseStorageKey(clientId), JSON.stringify(mergedSaved));
+      }
+      setPausedTimers(normalizedTimers);
+      const p = normalizedTimers[normalizedTimers.length - 1];
+      if (p) {
         setPausedTimer({
           taskId: p.taskId,
-          remainingSeconds,
+          remainingSeconds: p.remainingSeconds,
           isRunning: false,
-          totalSeconds,
+          totalSeconds: p.totalSeconds,
           isGloballyLocked: false,
           lockedByAgent: p.lockedByAgent,
-          startedAt,
-          pausedAt,
+          startedAt: p.startedAt,
+          pausedAt: p.pausedAt,
           ownerId: p.ownerId,
-          baseSpentSeconds,
+          baseSpentSeconds: p.baseSpentSeconds,
         });
       } else {
         setPausedTimer(null);
@@ -861,7 +929,7 @@ export function ClientTasksView({
     } catch {
       setPausedTimer(null);
     }
-  }, []);
+  }, [agentId, clientId]);
 
   // Normalize and fetch full client data for the modal
   const normalizeClientData = useCallback((apiData: any): Client => {
@@ -1031,13 +1099,11 @@ export function ClientTasksView({
           localStorage.setItem(RUN_KEY, JSON.stringify(runningData));
 
           try {
-            const pausedRaw = localStorage.getItem(PAUSE_KEY);
-            if (pausedRaw) {
-              const paused: StoredTimer = JSON.parse(pausedRaw);
-              if (paused.taskId === timer.taskId) {
-                localStorage.removeItem(PAUSE_KEY);
-              }
-            }
+            const key = pauseStorageKey(clientId);
+            const remaining = readPausedTimers(key).filter((paused) => paused.taskId !== timer.taskId);
+            if (remaining.length) localStorage.setItem(key, JSON.stringify(remaining));
+            else localStorage.removeItem(key);
+            setPausedTimers(remaining);
           } catch {}
 
           const lockState: GlobalTimerLock = {
@@ -1055,7 +1121,11 @@ export function ClientTasksView({
         }
 
         const pausedData: StoredTimer = { ...timer, savedAt: now, agentId };
-        localStorage.setItem(PAUSE_KEY, JSON.stringify(pausedData));
+        const key = pauseStorageKey(clientId);
+        const pausedTimers = readPausedTimers(key).filter((paused) => paused.taskId !== timer.taskId);
+        pausedTimers.push(pausedData);
+        localStorage.setItem(key, JSON.stringify(pausedTimers));
+        setPausedTimers(pausedTimers);
 
         localStorage.removeItem(RUN_KEY);
         const unlock: GlobalTimerLock = {
@@ -1073,7 +1143,7 @@ export function ClientTasksView({
         console.error("Failed to save timer to storage:", e);
       }
     },
-    [agentId, tasks, setGlobalTimerLock],
+    [agentId, clientId, tasks, setGlobalTimerLock],
   );
 
   const enqueueTimerEvent = useCallback((event: QueuedTimerEvent) => {
@@ -1104,7 +1174,7 @@ export function ClientTasksView({
               timestamp: event.timestamp,
             }),
           });
-          if (!res.ok) throw new Error("Failed to persist timer event");
+          if (!res.ok && res.status !== 409) throw new Error("Failed to persist timer event");
         } catch {
           remaining.push(event);
         }
@@ -1145,13 +1215,15 @@ export function ClientTasksView({
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(payload),
         });
+        if (res.status === 409) return;
         if (!res.ok) throw new Error("Failed to log timer event");
+        applyLocalTaskPatch(taskId, await res.json());
       } catch (error) {
         enqueueTimerEvent({ taskId, reason, timestamp });
         console.warn("Failed to log timer event:", reason, error);
       }
     },
-    [enqueueTimerEvent],
+    [enqueueTimerEvent, applyLocalTaskPatch],
   );
 
   const autoPauseActiveTimer = useCallback(
@@ -1181,9 +1253,10 @@ export function ClientTasksView({
       setTimerState(updatedTimer);
       setPausedTimer(updatedTimer);
       saveTimerToStorage(updatedTimer);
+      applyLocalTaskPatch(timerState.taskId, { status: "paused" });
       void logTimerEvent(timerState.taskId, reason, nowMs, options);
     },
-    [getTaskById, logTimerEvent, saveTimerToStorage, timerState],
+    [applyLocalTaskPatch, getTaskById, logTimerEvent, saveTimerToStorage, timerState],
   );
 
   useEffect(() => {
@@ -1222,7 +1295,11 @@ export function ClientTasksView({
           completedTasksFromServer.find((t) => t.id === timerData.taskId);
         if (task?.status === "completed" || task?.status === "qc_approved") {
           localStorage.removeItem(RUN_KEY);
-          localStorage.removeItem(PAUSE_KEY);
+          const key = pauseStorageKey(clientId);
+          const remainingPaused = readPausedTimers(key).filter((paused) => paused.taskId !== timerData.taskId);
+          if (remainingPaused.length) localStorage.setItem(key, JSON.stringify(remainingPaused));
+          else localStorage.removeItem(key);
+          setPausedTimers(remainingPaused);
           localStorage.removeItem("taskTimer");
           localStorage.removeItem(LOCK_KEY);
           localStorage.removeItem("globalTimerLock");
@@ -1347,11 +1424,39 @@ export function ClientTasksView({
         );
         return restored;
       }
+
+      const recoveredRunningTimer = tasksRef.current
+        .filter((task) => task.status === "in_progress")
+        .map((task) => timerStateFromHistory(task, agentId))
+        .filter((timer): timer is TimerState => Boolean(timer?.isRunning))
+        .sort((a, b) => (b.startedAt ?? 0) - (a.startedAt ?? 0))[0];
+      if (recoveredRunningTimer) {
+        const restored = {
+          ...recoveredRunningTimer,
+          ownerId: sessionIdRef.current,
+        };
+        setTimerState(restored);
+        saveTimerToStorage(restored);
+        lastTimerSaveRef.current = Date.now();
+        const recoveredTask = tasksRef.current.find((task) => task.id === restored.taskId);
+        const lock: GlobalTimerLock = {
+          isLocked: true,
+          taskId: restored.taskId,
+          agentId,
+          taskName: recoveredTask?.name ?? null,
+        };
+        setGlobalTimerLock(lock);
+        localStorage.setItem(LOCK_KEY, JSON.stringify(lock));
+        localStorage.setItem("globalTimerLock", JSON.stringify(lock));
+        toast.info("Timer restored from saved task history.");
+        return restored;
+      }
     } catch (e) {
       console.error("Failed to load timer:", e);
     }
     return null;
   }, [
+    agentId,
     completedTasksFromServer,
     getTaskById,
     logTimerEvent,
@@ -1368,9 +1473,10 @@ export function ClientTasksView({
   useEffect(() => {
     const handleStorage = (event: StorageEvent) => {
       if (!event.key) return;
+      if (event.key === pauseStorageKey(clientId)) void mutate();
       if (
         event.key === RUN_KEY ||
-        event.key === PAUSE_KEY ||
+        event.key === pauseStorageKey(clientId) ||
         event.key === LOCK_KEY ||
         event.key === "taskTimer" ||
         event.key === "globalTimerLock"
@@ -1382,7 +1488,7 @@ export function ClientTasksView({
 
     window.addEventListener("storage", handleStorage);
     return () => window.removeEventListener("storage", handleStorage);
-  }, [loadPausedFromStorage, loadTimerFromStorage]);
+  }, [clientId, loadPausedFromStorage, loadTimerFromStorage, mutate]);
 
   useEffect(() => {
     const syncFromVisibility = () => {
@@ -1500,52 +1606,37 @@ export function ClientTasksView({
         return;
       }
 
-      if (
-        pausedTimer &&
-        !pausedTimer.isRunning &&
-        pausedTimer.taskId !== taskId
-      ) {
-        toast.error(
-          "Another task is already paused. Resume or complete it before starting a new task.",
-        );
-        return;
-      }
+      const pauseKey = pauseStorageKey(clientId);
+      const savedPausedTimers = readPausedTimers(pauseKey);
+      const pausedForTask = savedPausedTimers.find((paused) => paused.taskId === taskId) ??
+        (task.status === "paused" ? timerStateFromHistory(task, agentId) : null);
 
+      const last = task.pauseReasons?.at(-1);
       try {
-        const pausedRaw = localStorage.getItem(PAUSE_KEY);
-        if (pausedRaw) {
-          const paused = JSON.parse(pausedRaw) as StoredTimer;
-          const pausedTaskId =
-            typeof paused?.taskId === "string" ? paused.taskId : null;
-          const isPausedSnapshot =
-            !!pausedTaskId &&
-            (paused.isRunning === false || paused.isRunning === undefined);
-
-          if (!isPausedSnapshot) {
-            localStorage.removeItem(PAUSE_KEY);
-          } else if (pausedTaskId !== taskId) {
-            toast.error(
-              "Another task is already paused. Resume or complete it before starting a new task.",
-            );
-            return;
-          }
+        const response = await fetch(`/api/tasks/${taskId}/pause`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(task.status === "paused" && !last?.resumeRequest?.approval
+            ? { action: "requestResume", pauseId: last?.id ?? last?.timestamp }
+            : { reason: task.status === "paused" ? TIMER_RESUME_REASON : TIMER_START_REASON }),
+        });
+        const patch = await response.json();
+        if (!response.ok) {
+          toast.error(patch.message || "Failed to start timer");
+          void mutate();
+          return;
         }
-      } catch {
-        localStorage.removeItem(PAUSE_KEY);
-      }
-
-      try {
-        await handleUpdateTask(taskId, { status: "in_progress" });
-
-        // ✅ If task was reassigned/completed earlier, ignore old pauseReasons history locally
-        // (এটা UI clean রাখতে পারে, কিন্তু timer logic এ লাগবে না)
-        if (task.status === "reassigned" || task.status === "completed") {
-          applyLocalTaskPatch(taskId, { pauseReasons: [] });
+        applyLocalTaskPatch(taskId, patch);
+        if (patch.status === "paused") {
+          toast.success("Resume request sent for approval.");
+          void mutate();
+          return;
         }
+        applyStatusDelta(task.status, patch.status);
 
         const pausedSnapshot =
-          pausedTimer?.taskId === taskId && !pausedTimer.isRunning
-            ? pausedTimer
+          pausedForTask && !pausedForTask.isRunning
+            ? pausedForTask
             : null;
         const fallbackTotalSeconds = (task.idealDurationMinutes ?? 0) * 60;
         const totalSeconds =
@@ -1595,8 +1686,7 @@ export function ClientTasksView({
         saveTimerToStorage(newTimer);
         lastTimerSaveRef.current = resumeAt;
 
-        // optional log (ok)
-        void logTimerEvent(taskId, TIMER_START_REASON, resumeAt);
+        void mutate();
 
         toast.success("Timer started");
       } catch {
@@ -1605,49 +1695,22 @@ export function ClientTasksView({
     },
     [
       tasks,
+      clientId,
       timerState,
       globalTimerLock.isLocked,
       pausedTimer,
       saveTimerToStorage,
-      handleUpdateTask,
+      applyStatusDelta,
       agentId,
-      logTimerEvent,
+      mutate,
       applyLocalTaskPatch,
     ],
   );
 
   const handlePauseTimer = useCallback(
-    (taskId: string, pausedAt?: number) => {
+    (taskId: string, pausedAt?: number, patch?: Partial<Task>) => {
       if (!timerState || timerState.taskId !== taskId) return;
       const taskInfo = tasks.find((t) => t.id === taskId);
-
-      try {
-        const existing = localStorage.getItem(PAUSE_KEY);
-        if (existing) {
-          const paused: StoredTimer = JSON.parse(existing);
-          const pausedTaskId =
-            typeof paused?.taskId === "string" ? paused.taskId : null;
-          const hasOtherPausedTask = !!(
-            pausedTaskId &&
-            pausedTaskId !== taskId &&
-            pausedTimer &&
-            !pausedTimer.isRunning &&
-            pausedTimer.taskId === pausedTaskId
-          );
-
-          if (hasOtherPausedTask) {
-            toast.error(
-              "Another task is already paused. Resume or complete it before pausing this task.",
-            );
-            return;
-          }
-
-          if (pausedTaskId && pausedTaskId !== taskId) {
-            // Orphaned/stale pause key should not block valid pause actions.
-            localStorage.removeItem(PAUSE_KEY);
-          }
-        }
-      } catch {}
 
       const nowMs = pausedAt ?? Date.now();
       const totalSeconds =
@@ -1688,9 +1751,12 @@ export function ClientTasksView({
       setPausedTimer(updatedTimer);
       saveTimerToStorage(updatedTimer);
 
-      toast.info("Timer paused, All tasks are now unlocked.");
+      applyLocalTaskPatch(taskId, { ...patch, status: "paused" });
+      applyStatusDelta(taskInfo?.status, "paused");
+      void mutate();
+      toast.info("Paused. Waiting for admin or manager approval.");
     },
-    [timerState, tasks, pausedTimer, saveTimerToStorage],
+    [timerState, tasks, applyLocalTaskPatch, applyStatusDelta, mutate, saveTimerToStorage],
   );
 
   const handleResetTimer = useCallback(
@@ -1702,13 +1768,11 @@ export function ClientTasksView({
         const totalSeconds = task.idealDurationMinutes * 60;
 
         try {
-          const pausedRaw = localStorage.getItem(PAUSE_KEY);
-          if (pausedRaw) {
-            const paused: StoredTimer = JSON.parse(pausedRaw);
-            if (paused.taskId === taskId) {
-              localStorage.removeItem(PAUSE_KEY);
-            }
-          }
+          const key = pauseStorageKey(clientId);
+          const remaining = readPausedTimers(key).filter((paused) => paused.taskId !== taskId);
+          if (remaining.length) localStorage.setItem(key, JSON.stringify(remaining));
+          else localStorage.removeItem(key);
+          setPausedTimers(remaining);
         } catch {}
 
         const updatedTimer: TimerState = {
@@ -1726,15 +1790,12 @@ export function ClientTasksView({
 
         if (pausedTimer?.taskId === taskId) {
           setPausedTimer(null);
-          try {
-            localStorage.removeItem("pausedTaskTimer");
-          } catch {}
         }
 
         toast.info("Timer reset.");
       }
     },
-    [timerState, tasks, saveTimerToStorage, pausedTimer],
+    [timerState, tasks, clientId, saveTimerToStorage, pausedTimer],
   );
 
   const formatDuration = (minutes: number): string => {
@@ -1752,19 +1813,20 @@ export function ClientTasksView({
       setTimerState(null);
       saveTimerToStorage(null);
       try {
-        localStorage.removeItem(PAUSE_KEY);
+        const key = pauseStorageKey(clientId);
+        const remaining = readPausedTimers(key).filter((paused) => paused.taskId !== taskId);
+        if (remaining.length) localStorage.setItem(key, JSON.stringify(remaining));
+        else localStorage.removeItem(key);
+        setPausedTimers(remaining);
       } catch {}
       try {
         localStorage.removeItem(RUN_KEY);
       } catch {}
 
-      try {
-        localStorage.removeItem("pausedTaskTimer");
-      } catch {}
 
       return snapshot;
     },
-    [timerState, saveTimerToStorage],
+    [timerState, clientId, saveTimerToStorage],
   );
 
   const completeTaskWithActualDuration = useCallback(
@@ -2383,7 +2445,7 @@ export function ClientTasksView({
           </div>
         </div>
 
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
           <Card className="border border-border/70 bg-card shadow-sm">
             <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
               <CardTitle className="text-sm font-medium text-muted-foreground">
@@ -2432,6 +2494,13 @@ export function ClientTasksView({
                 Currently working on
               </p>
             </CardContent>
+          </Card>
+
+          <Card className="border border-border/70 bg-card shadow-sm">
+            <CardHeader className="pb-2">
+              <CardTitle className="text-sm font-medium text-muted-foreground">Paused</CardTitle>
+            </CardHeader>
+            <CardContent className="text-2xl font-semibold text-orange-600">{stats.paused}</CardContent>
           </Card>
 
           <Card className="border border-border/70 bg-card shadow-sm">
@@ -2534,6 +2603,7 @@ export function ClientTasksView({
             getPriorityBadge={getPriorityBadge}
             formatTimerDisplay={formatTimerDisplay}
             pausedTimer={pausedTimer}
+            pausedTimers={pausedTimers}
             refreshTasks={refreshTasks}
             stopTimer={stopTimerNow}
             completedTasks={completedTasksFromServer}
@@ -2578,6 +2648,7 @@ export function ClientTasksView({
           clientName={clientName}
           clientEmail={clientData?.email}
           pausedTimer={pausedTimer}
+          pausedTimers={pausedTimers}
           refreshTasks={refreshTasks}
           stopTimer={stopTimerNow}
         />

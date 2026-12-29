@@ -48,6 +48,7 @@ export async function GET(
       const base = {
         pending: 0,
         in_progress: 0,
+        paused: 0,
         completed: 0,
         qc_approved: 0,
         overdue: 0,
@@ -60,6 +61,7 @@ export async function GET(
       const total =
         base.pending +
         base.in_progress +
+        base.paused +
         base.completed +
         base.qc_approved +
         base.overdue +

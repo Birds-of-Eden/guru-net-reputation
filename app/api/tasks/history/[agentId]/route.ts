@@ -58,6 +58,7 @@ export async function GET(
       where,
       _count: true,
       _avg: { idealDurationMinutes: true, actualDurationMinutes: true, qcTotalScore: true },
+      _sum: { actualDurationMinutes: true },
     }) : null;
     const page = Math.min(requestedPage, Math.max(1, Math.ceil((stats?._count ?? 0) / limit)));
     const legacyDate = params.get("date") === "created" ? "createdAt" : "updatedAt";
@@ -83,7 +84,7 @@ export async function GET(
       agentName: assignedTo?.name ?? "-",
       date: paged ? completedAt ?? updatedAt : legacyDate === "createdAt" ? createdAt : updatedAt,
     }));
-    return NextResponse.json(stats ? { rows, page, total: stats._count, averages: stats._avg } : rows, {
+    return NextResponse.json(stats ? { rows, page, total: stats._count, averages: stats._avg, totals: stats._sum } : rows, {
       headers: { "Cache-Control": "private, no-store" },
     });
   } catch (error) {

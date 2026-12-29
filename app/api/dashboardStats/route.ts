@@ -70,6 +70,7 @@ export async function GET(request: NextRequest) {
       completedTasks,
       pendingTasks,
       inProgressTasks,
+      pausedTasks,
       overdueTasks,
 
       recentClients,
@@ -110,6 +111,7 @@ export async function GET(request: NextRequest) {
       prisma.task.count({ where: { ...taskCompletedWhere, status: "completed" } }),
       prisma.task.count({ where: { ...taskCompletedWhere, status: "pending" } }),
       prisma.task.count({ where: { ...taskCompletedWhere, status: "in_progress" } }),
+      prisma.task.count({ where: { ...taskCompletedWhere, status: "paused" } }),
       prisma.task.count({ where: { ...taskCompletedWhere, status: "overdue" } }),
 
       // Recent clients filtered by createdAt in range
@@ -327,6 +329,7 @@ export async function GET(request: NextRequest) {
         completed: completedTasks,
         pending: pendingTasks,
         inProgress: inProgressTasks,
+        paused: pausedTasks,
         overdue: overdueTasks,
         completionRate: taskCompletionRate,
         avgCompletionTime: avgCompletionTime,

@@ -32,7 +32,7 @@ export interface Task {
   id: string
   name: string
   priority: "low" | "medium" | "high" | "urgent"
-  status: "pending" | "in_progress" | "completed" | "overdue" | "cancelled" | "reassigned" | "qc_approved"
+  status: "pending" | "in_progress" | "paused" | "completed" | "overdue" | "cancelled" | "reassigned" | "qc_approved"
   dueDate: string | null
   idealDurationMinutes: number | null
   description?: string
@@ -42,6 +42,10 @@ export interface Task {
   createdAt?: string
   updatedAt?: string
   pauseReasons?: Array<{
+    id?: string;
+    approval?: { at: string };
+    agentNote?: string;
+    resumeRequest?: { by: string; at: string; approval?: { at: string } };
     reason: string
     timestamp: string
     durationInSeconds: number

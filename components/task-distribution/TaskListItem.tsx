@@ -182,7 +182,7 @@ export const TaskListItem = memo(function TaskListItem({
     "Agent";
 
   const LoadChips = (a: any) => {
-    const { P, IP, O, R, active, weighted } = getLoadStats(a);
+    const { P, IP, paused, O, R, active, weighted } = getLoadStats(a);
 
     return (
       <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[11px]">
@@ -210,6 +210,9 @@ export const TaskListItem = memo(function TaskListItem({
           className="border-indigo-200 bg-indigo-50 text-indigo-700 dark:border-indigo-800 dark:bg-indigo-950/40 dark:text-indigo-300"
         >
           IP:{IP}
+        </Badge>
+        <Badge variant="outline" className="border-orange-200 text-orange-700 dark:text-orange-300">
+          {paused} Paused
         </Badge>
         <Badge
           variant="outline"

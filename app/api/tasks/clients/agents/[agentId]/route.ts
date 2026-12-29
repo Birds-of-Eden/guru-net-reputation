@@ -1,3 +1,4 @@
+import { displayTask } from "@/lib/task-pause";
 // app/api/tasks/clients/agents/[agentId]/route.ts
 import { visibleClient } from "@/lib/client-status";
 import { NextResponse, type NextRequest } from "next/server";
@@ -7,6 +8,7 @@ import { tasksWithoutRemovedAssets } from "@/lib/template-site-assets";
 type Counts = {
   total: number;
   pending: number;
+  paused: number;
   in_progress: number;
   completed: number;
   overdue: number;
@@ -32,6 +34,7 @@ type AssetLite = {
 const EMPTY: Counts = {
   total: 0,
   pending: 0,
+  paused: 0,
   in_progress: 0,
   completed: 0,
   overdue: 0,
@@ -196,6 +199,27 @@ export async function GET(
     }
 
     // 3b) Count tasks by priority per client (extra summary for UI widgets)
+    // Legacy pauses were recorded only in JSON. Correct their grouped counts on read.
+    const legacyTimers = await prisma.task.findMany({
+      where: {
+        assignedToId: agentId,
+        clientId: { in: clientIds },
+        ...tasksWithoutRemovedAssets,
+        ...categoryWhere,
+        ...completedAtWhere,
+        status: { in: ["in_progress", "overdue"] },
+      },
+      select: { status: true, clientId: true, pauseReasons: true },
+    });
+    for (const timer of legacyTimers) {
+      const counts = timer.clientId && countsByClient[timer.clientId];
+      if (counts && displayTask(timer).status === "paused") {
+        if (timer.status === "in_progress") counts.in_progress--;
+        else counts.overdue--;
+        counts.paused++;
+      }
+    }
+
     const priorityGrouped = await prisma.task.groupBy({
       by: ["clientId", "priority"],
       where: {

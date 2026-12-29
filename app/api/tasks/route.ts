@@ -1,5 +1,7 @@
 // app/api/tasks/route.ts
 
+import { getAuthUser } from "@/lib/getAuthUser";
+import { canApprovePause, displayTask } from "@/lib/task-pause";
 import { visibleClient } from "@/lib/client-status";
 import { NextResponse } from "next/server";
 import { startOfDay, endOfDay } from "date-fns";
@@ -91,7 +93,7 @@ export async function GET(req: Request) {
 
     // ----- Client Filter -----
     if (clientId) {
-      where.clientId = clientId;
+      where.AND = [...where.AND, { OR: [{ clientId }, { clientId: null, assignment: { clientId } }] }];
     }
 
     // ----- Package Filter -----
@@ -164,34 +166,55 @@ export async function GET(req: Request) {
     }
 
     // ----- Fetch tasks -----
+    const reviewer = clientId && canApprovePause((await getAuthUser())?.role);
+    const focusId = clientId && searchParams.get("focusTaskId");
+    const select = {
+      id: true,
+      name: true,
+      status: true,
+      pauseReasons: true,
+      priority: true,
+      dueDate: true,
+      createdAt: true,
+      updatedAt: true,
+      notes: true,
+      idealDurationMinutes: true,
+      actualDurationMinutes: true,
+      performanceRating: true,
+      completionLink: true,
+      completedAt: true,
+      qcTotalScore: true,
+      qcReview: true,
+      taskCompletionJson: true,
+      client: { where: visibleClient, select: { id: true, name: true, packageId: true } },
+      category: { select: { id: true, name: true } },
+      assignedTo: { select: { id: true, name: true, email: true } },
+    } as const;
     const tasks = await prisma.task.findMany({
-      where,
-      select: {
-        id: true,
-        name: true,
-        status: true,
-        priority: true,
-        dueDate: true,
-        createdAt: true,
-        updatedAt: true,
-        notes: true,
-        idealDurationMinutes: true,
-        actualDurationMinutes: true,
-        performanceRating: true,
-        completionLink: true,
-        completedAt: true,
-        qcTotalScore: true,
-        qcReview: true,
-        taskCompletionJson: true,
-        client: { where: visibleClient, select: { id: true, name: true, packageId: true } },
-        category: { select: { id: true, name: true } },
-        assignedTo: { select: { id: true, name: true, email: true } },
-      },
-      orderBy: { [sortField]: sortDir },
-      take,
+      where, select, orderBy: { [sortField]: sortDir }, take,
     });
+    // Current breaks need review even if their due dates fall outside this page.
+    if (reviewer && searchParams.get("includePaused") === "1" && !status) {
+      const scope = { ...where };
+      delete scope[rangeField === "activity" ? "OR" : rangeField];
+      const candidates = await prisma.task.findMany({
+        where: { ...scope, status: { in: ["paused", "in_progress", "overdue"] } },
+        select,
+      });
+      const included = new Set(tasks.map(task => task.id));
+      for (const task of candidates) {
+        if (!included.has(task.id) && displayTask(task).status === "paused") tasks.push(task);
+      }
+    }
+    if (focusId && !tasks.some(task => task.id === focusId)) {
+      const focused = await prisma.task.findFirst({ where: { ...where, id: focusId }, select });
+      if (focused) tasks.push(focused);
+    }
 
-    return NextResponse.json(tasks);
+    return NextResponse.json(tasks.map(row => {
+      const { pauseReasons, ...task } = displayTask(row);
+      return reviewer ? { ...task, pauseReasons } : task;
+    }));
   } catch (error) {
     console.error("Error fetching tasks:", error);
     return NextResponse.json(

@@ -7,6 +7,7 @@ import { tasksWithoutRemovedAssets } from "@/lib/template-site-assets";
 const ACTIVE: TaskStatus[] = [
   "pending",
   "in_progress",
+  "paused",
   "reassigned",
   "overdue",
 ];

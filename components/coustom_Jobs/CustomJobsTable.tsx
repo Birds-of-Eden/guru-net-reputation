@@ -138,6 +138,8 @@ function statusBadgeClass(status: string) {
       return "bg-blue-500/10 text-blue-700 border border-blue-200 hover:bg-blue-500/20 dark:text-blue-300 dark:border-blue-800";
     case "pending":
       return "bg-amber-500/10 text-amber-700 border border-amber-200 hover:bg-amber-500/20 dark:text-amber-300 dark:border-amber-800";
+    case "paused":
+      return "bg-orange-100 text-orange-800 dark:bg-orange-950 dark:text-orange-300";
     case "in_progress":
       return "bg-indigo-500/10 text-indigo-700 border border-indigo-200 hover:bg-indigo-500/20 dark:text-indigo-300 dark:border-indigo-800";
     case "completed":

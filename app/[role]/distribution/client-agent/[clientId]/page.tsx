@@ -208,28 +208,13 @@ function safeName(a: Partial<Agent>) {
     "Agent"
   );
 }
-function computeWeighted(byStatus: Record<string, number> = {}) {
-  const P = byStatus["pending"] ?? 0;
-  const IP = byStatus["in_progress"] ?? 0;
-  const O = byStatus["overdue"] ?? 0;
-  const R = byStatus["reassigned"] ?? 0;
-  return {
-    activeCount: P + IP + O + R,
-    weightedScore:
-      P * WEIGHTS.P + IP * WEIGHTS.IP + O * WEIGHTS.O + R * WEIGHTS.R,
-    P,
-    IP,
-    O,
-    R,
-  };
-}
 function makeDisplayLabel(
   a: Partial<Agent>,
   active: number,
   weight: number,
-  s: { P: number; IP: number; O: number; R: number },
+  s: { P: number; IP: number; paused: number; O: number; R: number },
 ) {
-  return `${safeName(a)} — ${active} active (P:${s.P} | IP:${s.IP} | O:${
+  return `${safeName(a)} — ${active} active (P:${s.P} | IP:${s.IP} | Paused: ${s.paused} | O:${
     s.O
   } | R:${s.R}) • W:${weight}`;
 }
@@ -245,6 +230,7 @@ function enrichAgentsBasic(
     const byStatus = {
       pending: load?.byStatus?.pending ?? 0,
       in_progress: load?.byStatus?.in_progress ?? 0,
+      paused: load?.byStatus?.paused ?? 0,
       overdue: load?.byStatus?.overdue ?? 0,
       reassigned: load?.byStatus?.reassigned ?? 0,
     };
@@ -252,9 +238,9 @@ function enrichAgentsBasic(
     const IP = byStatus.in_progress ?? 0;
     const O = byStatus.overdue ?? 0;
     const R = byStatus.reassigned ?? 0;
-    const fallbackActive = P + IP + O + R;
+    const fallbackActive = P + IP + byStatus.paused + O + R;
     const fallbackWeighted =
-      P * WEIGHTS.P + IP * WEIGHTS.IP + O * WEIGHTS.O + R * WEIGHTS.R;
+      P * WEIGHTS.P + (IP + byStatus.paused) * WEIGHTS.IP + O * WEIGHTS.O + R * WEIGHTS.R;
     const rawActive =
       typeof load?.activeCount === "number"
         ? load.activeCount
@@ -285,6 +271,7 @@ function enrichAgentsBasic(
       displayLabel: makeDisplayLabel(a, activeCount, weightedScore, {
         P,
         IP,
+        paused: byStatus.paused,
         O,
         R,
       }),
@@ -485,7 +472,7 @@ export default function TaskDistributionForClient() {
     {
       revalidateOnMount: true,
       dedupingInterval: 0,
-      refreshInterval: 60000,
+      refreshInterval: 15000,
     },
   );
 
@@ -571,8 +558,9 @@ export default function TaskDistributionForClient() {
       overdue: 2,
       reassigned: 3,
       in_progress: 4,
-      pending: 5,
-      cancelled: 6,
+      paused: 5,
+      pending: 6,
+      cancelled: 7,
     };
 
     return list.sort((a: any, b: any) => {

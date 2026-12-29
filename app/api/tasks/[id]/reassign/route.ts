@@ -33,6 +33,7 @@ export async function PUT(
         id: true,
         name: true,
         assignedToId: true,
+        pauseReasons: true,
         clientId: true,
         performanceRating: true, // audit only
         category: {
@@ -83,6 +84,7 @@ export async function PUT(
           userId: toId,
           action: "task_reassigned",
           details: {
+            previousTimerHistory: task.pauseReasons ?? [],
             clientId: task.clientId,
             reassignedAt: new Date().toISOString(),
             reassignedTo: toId,

@@ -439,6 +439,7 @@ export async function GET(req: Request) {
         total: number;
         pending: number;
         in_progress: number;
+        paused: number;
         completed: number;
         overdue: number;
       }
@@ -449,6 +450,7 @@ export async function GET(req: Request) {
         total: 0,
         pending: 0,
         in_progress: 0,
+        paused: 0,
         completed: 0,
         overdue: 0,
       });
@@ -462,6 +464,7 @@ export async function GET(req: Request) {
       if (
         s === "pending" ||
         s === "in_progress" ||
+        s === "paused" ||
         s === "completed" ||
         s === "overdue"
       ) {

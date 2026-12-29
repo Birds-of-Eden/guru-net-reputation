@@ -30,7 +30,7 @@ interface Task {
   priority: "low" | "medium" | "high" | "urgent";
   status:
     | "pending"
-    | "in_progress"
+    | "in_progress" | "paused"
     | "completed"
     | "overdue"
     | "cancelled"
@@ -166,6 +166,12 @@ const getStatusBadge = (status: string) => {
         "bg-slate-100 text-slate-700 hover:bg-slate-200 dark:bg-slate-800/50 dark:text-slate-400 border-slate-300 dark:border-slate-700 dark:hover:bg-muted",
       icon: Clock,
       label: "Pending",
+    },
+    paused: {
+      className:
+        "bg-orange-100 text-orange-800 hover:bg-orange-200 dark:bg-orange-900/30 dark:text-orange-400 border-orange-300 dark:border-orange-800 dark:hover:bg-orange-800/50",
+      icon: Clock,
+      label: "PAUSED",
     },
     in_progress: {
       className:

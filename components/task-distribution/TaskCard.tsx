@@ -147,7 +147,7 @@ const TaskCardComponent = function TaskCard({
     "User";
 
   const LoadIndicator = (a: any) => {
-    const { P, IP, O, R, active, weighted } = getLoadStats(a);
+    const { P, IP, paused, O, R, active, weighted } = getLoadStats(a);
     return (
       <div className="flex items-center gap-1.5 text-xs">
         <div className="flex items-center gap-1">
@@ -158,6 +158,7 @@ const TaskCardComponent = function TaskCard({
           <div className="h-2 w-2 rounded-full bg-indigo-500" />
           <span className="font-medium text-slate-700 dark:text-foreground">{IP}</span>
         </div>
+        <span className="font-medium text-orange-700 dark:text-orange-300">{paused} Paused</span>
         <div className="flex items-center gap-1">
           <div className="h-2 w-2 rounded-full bg-rose-500" />
           <span className="font-medium text-slate-700 dark:text-foreground">{O}</span>

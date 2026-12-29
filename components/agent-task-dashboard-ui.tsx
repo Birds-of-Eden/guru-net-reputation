@@ -11,6 +11,7 @@ export interface TaskCounts {
   total: number;
   pending: number;
   in_progress: number;
+  paused: number;
   completed: number;
   overdue: number;
   cancelled: number;
@@ -64,6 +65,7 @@ export const EMPTY_COUNTS: TaskCounts = {
   total: 0,
   pending: 0,
   in_progress: 0,
+  paused: 0,
   completed: 0,
   overdue: 0,
   cancelled: 0,
@@ -76,6 +78,7 @@ export function mergeCounts(partial?: Partial<TaskCounts>): TaskCounts {
     total: partial?.total ?? 0,
     pending: partial?.pending ?? 0,
     in_progress: partial?.in_progress ?? 0,
+    paused: partial?.paused ?? 0,
     completed: partial?.completed ?? 0,
     overdue: partial?.overdue ?? 0,
     cancelled: partial?.cancelled ?? 0,

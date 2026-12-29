@@ -5,7 +5,7 @@
 import { useMemo, useState } from "react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Badge } from "@/components/ui/badge";
-import { Users, Globe, Building2, CheckCircle2, Clock, AlertCircle, UserCheck } from "lucide-react";
+import { Users, Globe, Building2, CheckCircle2, Clock, PauseCircle, AlertCircle, UserCheck } from "lucide-react";
 import {
   Accordion,
   AccordionContent,
@@ -75,6 +75,7 @@ const getTaskStatusBreakdown = (tasks: Task[], taskAssignments: TaskAssignment[]
     assigned: 0,
     completed: 0,
     pending: 0,
+    paused: 0,
     in_progress: 0,
     qa_approved: 0,
   };
@@ -104,6 +105,9 @@ const getTaskStatusBreakdown = (tasks: Task[], taskAssignments: TaskAssignment[]
       case 'inprogress':
         statusCounts.in_progress++;
         break;
+      case 'paused':
+        statusCounts.paused++;
+        break;
       case 'qaapproved':
       case 'qcapproved':
         statusCounts.qa_approved++;
@@ -128,61 +132,15 @@ const StatusBreakdownBadges = ({
   totalTasks: number;
   className?: string;
 }) => {
-  // If all tasks are assigned, show green "All Assigned" badge alongside status breakdown
+  const badges = [];
   if (statusCounts.assigned === totalTasks && totalTasks > 0) {
-    // Build badges list with All Assigned first, then status breakdown
-    const allBadges = [];
-    allBadges.push(
+    badges.push(
       <Badge key="all-assigned" variant="outline" className="bg-green-100 text-green-800 border-green-300 text-xs font-semibold dark:bg-green-900/40 dark:text-green-300 dark:border-green-700">
         <CheckCircle2 className="w-3 h-3 mr-1" />
         All Assigned
       </Badge>
     );
-    
-    // Add status breakdown badges even when all assigned
-    if (statusCounts.completed > 0) {
-      allBadges.push(
-        <Badge key="completed" variant="outline" className="bg-green-50 text-green-700 border-green-200 text-xs dark:bg-green-950/40 dark:text-green-300 dark:border-green-800">
-          <CheckCircle2 className="w-3 h-3 mr-1" />
-          {statusCounts.completed} Completed
-        </Badge>
-      );
-    }
-    if (statusCounts.in_progress > 0) {
-      allBadges.push(
-        <Badge key="in_progress" variant="outline" className="bg-amber-50 text-amber-700 border-amber-200 text-xs dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800">
-          <Clock className="w-3 h-3 mr-1" />
-          {statusCounts.in_progress} In Progress
-        </Badge>
-      );
-    }
-    if (statusCounts.pending > 0) {
-      allBadges.push(
-        <Badge key="pending" variant="outline" className="bg-slate-50 text-slate-700 border-slate-200 text-xs dark:bg-muted/40 dark:text-foreground dark:border-border">
-          <AlertCircle className="w-3 h-3 mr-1" />
-          {statusCounts.pending} Pending
-        </Badge>
-      );
-    }
-    if (statusCounts.qa_approved > 0) {
-      allBadges.push(
-        <Badge key="qa_approved" variant="outline" className="bg-purple-50 text-purple-700 border-purple-200 text-xs dark:bg-purple-950/40 dark:text-purple-300 dark:border-purple-800">
-          <CheckCircle2 className="w-3 h-3 mr-1" />
-          {statusCounts.qa_approved} QC Approved
-        </Badge>
-      );
-    }
-    
-    return (
-      <div className={`flex flex-wrap gap-1 mt-2 ${className ?? ""}`.trim()}>
-        {allBadges}
-      </div>
-    );
-  }
-
-  const badges = [];
-  
-  if (statusCounts.assigned > 0) {
+  } else if (statusCounts.assigned > 0) {
     badges.push(
       <Badge key="assigned" variant="outline" className="bg-blue-50 text-blue-700 border-blue-200 text-xs dark:bg-blue-950/40 dark:text-blue-300 dark:border-blue-800">
         <UserCheck className="w-3 h-3 mr-1" />
@@ -208,7 +166,15 @@ const StatusBreakdownBadges = ({
       </Badge>
     );
   }
-  
+  badges.push(
+    <Badge key="paused" variant="outline" className={statusCounts.paused
+      ? "bg-orange-50 text-orange-700 border-orange-200 text-xs dark:bg-orange-950/40 dark:text-orange-300 dark:border-orange-800"
+      : "text-xs text-muted-foreground border-border"}>
+      <PauseCircle className="w-3 h-3 mr-1" />
+      {statusCounts.paused} Paused
+    </Badge>
+  );
+
   if (statusCounts.pending > 0) {
     badges.push(
       <Badge key="pending" variant="outline" className="bg-slate-50 text-slate-700 border-slate-200 text-xs dark:bg-muted/40 dark:text-foreground dark:border-border">

@@ -92,6 +92,7 @@ export default function TaskList({
   getPriorityBadge,
   formatTimerDisplay,
   pausedTimer,
+  pausedTimers = [],
   refreshTasks,
   completedTasks,
 }: {
@@ -114,7 +115,7 @@ export default function TaskList({
   onVisibleCountChange?: (count: number) => void;
   timerState: TimerState | null;
   handleStartTimer: (taskId: string) => void;
-  handlePauseTimer: (taskId: string, pausedAt?: number) => void;
+  handlePauseTimer: (taskId: string, pausedAt?: number, patch?: Partial<Task>) => void;
   isTaskDisabled: (taskId: string) => boolean;
   viewMode: "grid" | "list";
   setViewMode: (v: "grid" | "list") => void;
@@ -128,6 +129,7 @@ export default function TaskList({
   getPriorityBadge: (priority: string) => React.ReactElement;
   formatTimerDisplay: (seconds: number) => string;
   pausedTimer: TimerState | null;
+  pausedTimers?: TimerState[];
   refreshTasks: () => Promise<void>;
   stopTimer: (taskId: string) => TimerState | undefined;
   completedTasks?: Task[];
@@ -225,7 +227,7 @@ export default function TaskList({
   const sortWithInProgressFirst = (list: Task[]) => {
     const inProgress = list.filter(isInProgressTask);
     const others = list.filter((t) => !isInProgressTask(t));
-    return [...inProgress, ...others];
+    return [...inProgress, ...others.filter(t => t.status === "paused"), ...others.filter(t => t.status !== "paused")];
   };
 
   const handleCopy = async (
@@ -707,6 +709,7 @@ export default function TaskList({
                 <SelectItem value="all">All Status</SelectItem>
                 <SelectItem value="pending">Pending</SelectItem>
                 <SelectItem value="in_progress">In Progress</SelectItem>
+                <SelectItem value="paused">Paused</SelectItem>
                 <SelectItem value="completed">Completed</SelectItem>
                 <SelectItem value="overdue">Overdue</SelectItem>
                 <SelectItem value="reassigned">Reassigned</SelectItem>
@@ -899,6 +902,7 @@ export default function TaskList({
                   // needed logic/handlers
                   timerState={timerState}
                   pausedTimer={pausedTimer}
+                  pausedTimers={pausedTimers}
                   handleStartTimer={handleStartTimer}
                   handlePauseTimer={handlePauseTimer}
                   onRequestComplete={onRequestComplete}
