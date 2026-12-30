@@ -52,6 +52,7 @@ import type { TimerRecord } from "@/lib/task-pause";
 type Task = {
   canReview?: boolean;
   approvalRequired?: boolean;
+  resumeApprovalRequired?: boolean;
   pauseReasons?: TimerRecord[];
   id: string;
   name: string;
@@ -1249,7 +1250,7 @@ function TaskMiniCard({
             </div>
           )}
         </div>
-        {task.pauseReasons?.length ? <PauseReview approvalRequired={task.approvalRequired} canReview={task.canReview} key={task.pauseReasons.at(-1)?.timestamp} taskId={task.id} records={task.pauseReasons} paused={task.status === "paused"} /> : null}
+        {task.pauseReasons?.length ? <PauseReview resumeRequired={task.resumeApprovalRequired} approvalRequired={task.approvalRequired} canReview={task.canReview} key={task.pauseReasons.at(-1)?.timestamp} taskId={task.id} records={task.pauseReasons} paused={task.status === "paused"} /> : null}
       </CardContent>
     </Card>
   );

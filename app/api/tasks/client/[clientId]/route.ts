@@ -1,4 +1,4 @@
-import { approvalRole, requiresPauseApproval, displayTask } from "@/lib/task-pause";
+import { approvalRole, timerPolicy, activePause, displayTask, type TimerRecord } from "@/lib/task-pause";
 // app/api/tasks/client/[clientId]/route.ts
 import { type NextRequest, NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
@@ -86,9 +86,12 @@ const TASK_SELECT = {
 } as const;
 
 function timerTask<T extends { status: string; assignedTo: { role: { role_field_05: boolean | null } | null } | null }>(task: T) {
-  const approvalRequired = requiresPauseApproval(task.assignedTo);
+  const currentPause = Array.isArray((task as any).pauseReasons)
+    ? activePause((task as any).pauseReasons as TimerRecord[])
+    : undefined;
+  const policy = timerPolicy(task.assignedTo, currentPause);
   const { role: _policy, ...assignee } = task.assignedTo ?? {};
-  return { ...displayTask(task), assignedTo: task.assignedTo ? assignee : null, approvalRequired };
+  return { ...displayTask(task), assignedTo: task.assignedTo ? assignee : null, ...policy };
 }
 
 function parseNumberParam(value: string | null, fallback: number, max: number) {

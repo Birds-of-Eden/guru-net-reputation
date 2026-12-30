@@ -1,4 +1,5 @@
-import { roleReadAccess, roleWriteAccess } from "@/lib/role-policy";
+import { timerPolicy } from "@/lib/task-pause";
+import { LEGACY_PAUSE, roleReadAccess, roleWriteAccess } from "@/lib/role-policy";
 // app/api/role-permissions/[roleId]/route.ts
 import { NextRequest, NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
@@ -21,6 +22,7 @@ export async function GET(
       where: { id: roleId },
       include: {
         rolePermissions: {
+          where: { permissionId: { not: LEGACY_PAUSE } },
           include: { permission: true },
         },
       },
@@ -35,7 +37,7 @@ export async function GET(
 
     const permissions = role.rolePermissions.map((rp) => rp.permission);
 
-    return NextResponse.json({ success: true, role: role.name, pauseLimit: role.role_field_03, approvalRequired: role.role_field_05 ?? true, permissions });
+    return NextResponse.json({ success: true, role: role.name, pauseLimit: role.role_field_03, ...timerPolicy({ role }), permissions });
   } catch (error) {
     console.error("Error fetching permissions for role:", error);
     return NextResponse.json(

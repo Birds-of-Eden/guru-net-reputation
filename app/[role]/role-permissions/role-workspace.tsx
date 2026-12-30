@@ -37,7 +37,7 @@ export default function RoleWorkspace({ roles: initialRoles, permissions, editab
     id: string;
     permissions: Permission[];
     pauseLimit: number | null;
-    approvalRequired: boolean;
+    approvalRequired: boolean; resumeApprovalRequired: boolean;
   } | null>(null);
 
   // UI state
@@ -87,7 +87,7 @@ export default function RoleWorkspace({ roles: initialRoles, permissions, editab
       if (request !== requestId.current) return;
       setSelectedRole({
         id: roleId,
-        permissions: data.permissions, pauseLimit: data.pauseLimit, approvalRequired: data.approvalRequired ?? true,
+        permissions: data.permissions, pauseLimit: data.pauseLimit, resumeApprovalRequired: data.resumeApprovalRequired ?? data.approvalRequired ?? true, approvalRequired: data.approvalRequired ?? true,
       });
     } catch (e: any) {
       toast.error(e.message || "Failed to load role permissions");
@@ -337,7 +337,7 @@ export default function RoleWorkspace({ roles: initialRoles, permissions, editab
         </section>
 
         <PermissionEditor key={selectedRole?.id ?? "empty"} roleId={selectedRole?.id}
-          initial={selectedRole ?? { permissions: [], pauseLimit: null, approvalRequired: true }}
+          initial={selectedRole ?? { permissions: [], pauseLimit: null, approvalRequired: true, resumeApprovalRequired: true }}
           roleName={selectedRoleMeta?.name} editable={editable} permissions={permissions}
           onDirty={setDirty} />
       </div>

@@ -2,7 +2,7 @@
 
 import { getAuthUser } from "@/lib/getAuthUser";
 import { permits, APPROVE_PAUSE, APPROVE_RESUME } from "@/lib/role-policy";
-import { approvalRole, requiresPauseApproval, activePause, displayTask, type TimerRecord } from "@/lib/task-pause";
+import { approvalRole, timerPolicy, activePause, displayTask, type TimerRecord } from "@/lib/task-pause";
 import { visibleClient } from "@/lib/client-status";
 import { NextResponse } from "next/server";
 import { startOfDay, endOfDay } from "date-fns";
@@ -219,11 +219,11 @@ export async function GET(req: Request) {
       const task = { ...fields, assignedTo: assignedTo ? assignee : null };
       if (!reviewer) return task;
       const current = Array.isArray(pauseReasons) ? activePause(pauseReasons as TimerRecord[]) : undefined;
-      const approvalRequired = requiresPauseApproval(assignedTo);
-      const canReview = approvalRequired && !!current && actor?.id !== assignedTo?.id &&
+      const policy = timerPolicy(assignedTo, current);
+      const canReview = !!current && (current.resumeRequest ? policy.resumeApprovalRequired && !current.resumeRequest.approval : policy.approvalRequired && !current.approval) && actor?.id !== assignedTo?.id &&
         actor?.id !== current.pausedBy && actor?.id !== current.resumeRequest?.by &&
         permits(actor, current.resumeRequest ? APPROVE_RESUME : APPROVE_PAUSE);
-      return { ...task, pauseReasons, canReview, approvalRequired };
+      return { ...task, pauseReasons, canReview, ...policy };
     }));
   } catch (error) {
     console.error("Error fetching tasks:", error);

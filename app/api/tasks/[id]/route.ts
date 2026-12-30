@@ -56,7 +56,9 @@ export async function PUT(
     if (body.status === "in_progress" && existingTask?.status !== "in_progress") {
       return NextResponse.json({ message: "Use the task timer to start work." }, { status: 409 });
     }
-    if (body.status === "paused" || (body.status && existingTask && displayTask(existingTask).status === "paused")) {
+    // Completing a task stops its timer; allow completion even if an active
+    // pause record remains from a stale timer snapshot.
+    if (body.status === "paused" || (body.status && body.status !== "completed" && existingTask && displayTask(existingTask).status === "paused")) {
       return NextResponse.json({ message: "Use the timer to pause or resume first." }, { status: 409 });
     }
     // Build reviewRemoval payload if provided

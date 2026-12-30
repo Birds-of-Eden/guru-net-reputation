@@ -72,7 +72,9 @@ export default function TaskTimer({
     { dedupingInterval: 0, shouldRetryOnError: false },
   );
   const blocked = capacity?.message || (capacity?.limit === 0 ? "Pausing is disabled for your role."
-    : capacity?.limit != null && capacity.used >= capacity.limit ? "Resume a paused task first." : "");
+    : capacity?.limit != null && (capacity.used ?? 0) >= capacity.limit
+      ? `Pause limit reached for this client (${capacity.used ?? 0}/${capacity.limit}). Resume a paused task before starting another task.`
+      : "");
 
   if (!task.idealDurationMinutes) {
     return (
@@ -93,10 +95,10 @@ export default function TaskTimer({
     !isRunning && taskPausedTimer !== null && !taskPausedTimer.isRunning;
   const last = task.pauseReasons?.at(-1);
   const paused = task.status === "paused";
-  const needsApproval = paused && task.approvalRequired !== false;
-  const waiting = needsApproval && !last?.approval ? "Awaiting pause approval"
-    : needsApproval && last?.resumeRequest && !last.resumeRequest.approval ? "Awaiting resume approval" : "";
-  const requestResume = needsApproval && !last?.resumeRequest;
+  const needsApproval = paused && task.resumeApprovalRequired === true;
+  const waiting = paused && task.approvalRequired && !last?.approval ? "Waiting for pause approval"
+    : needsApproval && last?.resumeRequest && !last.resumeRequest.approval ? "Waiting for resume approval" : "";
+  const requestResume = !waiting && needsApproval && !last?.resumeRequest;
   const latestPauseReason = isPausedHere
     ? [...(task.pauseReasons ?? [])]
         .filter((entry) => entry?.reason && !["__START__", "__RESUME__"].includes(entry.reason))
@@ -306,7 +308,7 @@ export default function TaskTimer({
               Pause Task
             </DialogTitle>
             <DialogDescription className="text-sm text-slate-600 dark:text-slate-300">
-              {capacity?.limit > 0 && <span className="block">{capacity.used} of {capacity.limit} tasks paused across all clients.</span>}
+              {capacity?.limit > 0 && <span className="block">{capacity.used ?? 0} of {capacity.limit} tasks paused for this client.</span>}
               {blocked || "Choose a reason and add a pause note."}
             </DialogDescription>
           </DialogHeader>

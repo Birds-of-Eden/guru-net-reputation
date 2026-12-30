@@ -1,4 +1,5 @@
-import { roleReadAccess, roleWriteAccess, validPauseLimit } from "@/lib/role-policy";
+import { activePause, relaxPause, timerPolicy, type TimerRecord } from "@/lib/task-pause";
+import { LEGACY_PAUSE, roleReadAccess, roleWriteAccess, validPauseLimit } from "@/lib/role-policy";
 import { type NextRequest, NextResponse } from "next/server"
 import prisma from "@/lib/prisma"
 import { requireAccess } from "@/lib/api-guard";
@@ -8,11 +9,12 @@ export async function PUT(req: NextRequest) {
   const __access = await requireAccess(roleWriteAccess);
   if (__access instanceof NextResponse) return __access;
   try {
-    const { roleId, permissions, pauseLimit, approvalRequired, previous } = await req.json()
+    const { roleId, permissions, pauseLimit, approvalRequired, resumeApprovalRequired = approvalRequired, previous } = await req.json()
     const ids = (value: unknown): value is string[] =>
       Array.isArray(value) && value.every(id => typeof id === "string" && id.length > 0) &&
       new Set(value).size === value.length
-    if (typeof roleId !== "string" || !roleId || !ids(permissions) ||
+    if (typeof roleId !== "string" || !roleId || !ids(permissions) || permissions.includes(LEGACY_PAUSE) ||
+        (resumeApprovalRequired !== undefined && typeof resumeApprovalRequired !== "boolean") ||
         (approvalRequired !== undefined && typeof approvalRequired !== "boolean") ||
         (pauseLimit !== undefined && !validPauseLimit(pauseLimit)) ||
         (previous !== undefined && (!ids(previous?.permissions) || !validPauseLimit(previous.pauseLimit)))) {
@@ -23,12 +25,14 @@ export async function PUT(req: NextRequest) {
       await tx.$queryRaw`SELECT id FROM "Role" WHERE id = ${roleId} FOR UPDATE`
       const role = await tx.role.findUnique({
         where: { id: roleId },
-        select: { role_field_03: true, role_field_05: true, rolePermissions: { select: { permissionId: true } } },
+        select: { role_field_03: true, role_field_04: true, role_field_05: true, rolePermissions: { where: { permissionId: { not: LEGACY_PAUSE } }, select: { permissionId: true } } },
       })
       if (!role) return NextResponse.json({ error: "Role not found" }, { status: 404 })
+      const old = timerPolicy({ role })
       const current = new Set(role.rolePermissions.map(row => row.permissionId))
       if (previous && (previous.pauseLimit !== role.role_field_03 ||
           (previous.approvalRequired !== undefined && previous.approvalRequired !== (role.role_field_05 ?? true)) ||
+          (previous.resumeApprovalRequired !== undefined && previous.resumeApprovalRequired !== old.resumeApprovalRequired) ||
           previous.permissions.length !== current.size || previous.permissions.some((id: string) => !current.has(id)))) {
         return NextResponse.json({ error: "This role changed. Reload before saving." }, { status: 409 })
       }
@@ -40,9 +44,33 @@ export async function PUT(req: NextRequest) {
       if (additions.length) await tx.rolePermission.createMany({
         data: additions.map(permissionId => ({ roleId, permissionId })),
       })
-      if ((pauseLimit !== undefined && role.role_field_03 !== pauseLimit) ||
-          (approvalRequired !== undefined && approvalRequired !== role.role_field_05))
-        await tx.role.update({ where: { id: roleId }, data: { role_field_03: pauseLimit, role_field_05: approvalRequired } })
+      const pause = approvalRequired ?? old.approvalRequired
+      const resume = resumeApprovalRequired ?? old.resumeApprovalRequired
+      if (pause !== old.approvalRequired || resume !== old.resumeApprovalRequired) {
+        // Serialize with timer writes. Persist exemptions even when enabling a legacy role.
+        const rows = await tx.task.findMany({
+          where: { assignedTo: { roleId }, status: { in: ["paused", "in_progress", "overdue"] } },
+          select: { id: true, pauseReasons: true, updatedAt: true }
+        })
+        for (const row of rows) {
+          if (!Array.isArray(row.pauseReasons)) continue
+          const event = activePause(row.pauseReasons as TimerRecord[])
+          if (!event) continue
+          relaxPause(event, pause && old.approvalRequired, resume && old.resumeApprovalRequired)
+          await tx.task.update({ where: { id: row.id, updatedAt: row.updatedAt }, data: { pauseReasons: row.pauseReasons } })
+          const prefixes = [
+            ...(!event.pauseApprovalRequired ? ["Pause approval needed -"] : []),
+            ...(!event.resumeApprovalRequired ? ["Resume approval needed -"] : [])
+          ]
+          if (prefixes.length) await tx.notification.updateMany({
+            where: { taskId: row.id, OR: prefixes.map(startsWith => ({ message: { startsWith } })) },
+            data: { message: "Approval no longer required." }
+          })
+        }
+      }
+      await tx.role.update({ where: { id: roleId }, data: {
+        role_field_03: pauseLimit, role_field_05: pause, role_field_04: Number(resume)
+      } })
       return NextResponse.json({ success: true })
     })
   } catch (error) {
@@ -63,7 +91,7 @@ export async function GET(req: NextRequest) {
     }
 
     const rolePermissions = await prisma.rolePermission.findMany({
-      where: { roleId },
+      where: { roleId, permissionId: { not: LEGACY_PAUSE } },
       select: {
         permissionId: true,
       },

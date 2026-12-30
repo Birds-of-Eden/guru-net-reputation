@@ -1,5 +1,5 @@
 import { getAuthUser } from "@/lib/getAuthUser";
-import { permits, MANAGE_ROLES, VIEW_ROLES } from "@/lib/role-policy";
+import { permits, LEGACY_PAUSE, MANAGE_ROLES, VIEW_ROLES } from "@/lib/role-policy";
 import prisma from "@/lib/prisma";
 import RoleWorkspace from "./role-workspace";
 
@@ -14,6 +14,7 @@ export default async function RolePermissionPage() {
       select: { id: true, name: true, description: true, _count: { select: { users: true } } },
     }),
     prisma.permission.findMany({
+      where: { id: { not: LEGACY_PAUSE } },
       orderBy: { name: "asc" },
       select: { id: true, name: true, description: true },
     }),

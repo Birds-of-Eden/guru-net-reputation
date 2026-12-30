@@ -99,6 +99,7 @@ export interface Task {
   createdAt: string;
   updatedAt: string;
   approvalRequired?: boolean;
+  resumeApprovalRequired?: boolean;
   pauseReasons?: Array<{
     reason?: string | null;
     timestamp?: string | null;
@@ -1632,7 +1633,7 @@ export function ClientTasksView({
         const response = await fetch(`/api/tasks/${taskId}/pause`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(task.status === "paused" && task.approvalRequired !== false && !last?.resumeRequest?.approval
+          body: JSON.stringify(task.status === "paused" && task.resumeApprovalRequired === true && !last?.resumeRequest?.approval
             ? { action: "requestResume", pauseId: last?.id ?? last?.timestamp }
             : { reason: task.status === "paused" ? TIMER_RESUME_REASON : TIMER_START_REASON }),
         });

@@ -9,15 +9,34 @@ export type TimerRecord = {
   resumedAt?: string;
   durationInSeconds?: number;
   agentNote?: string;
+  /** Approval policy captured when this pause began. */
+  pauseApprovalRequired?: boolean;
+  resumeApprovalRequired?: boolean;
+  approvalRequired?: boolean;
   approval?: TimerApproval;
   resumeRequest?: { by: string; at: string; approval?: TimerApproval };
 };
 
-// Read the assignee's current policy even for pauses recorded before a role change.
-export const approvalRole = { select: { role_field_05: true } } as const;
+export const approvalRole = { select: { role_field_05: true, role_field_04: true } } as const;
 
-export function requiresPauseApproval(user?: { role?: { role_field_05: boolean | null } | null } | null) {
-  return user?.role?.role_field_05 !== false;
+type PolicyRole = { role_field_05: boolean | null; role_field_04?: number | null };
+
+// Field 05 controls pause. Null in field 04 inherits the legacy combined setting.
+export function timerPolicy(user?: { role?: PolicyRole | null } | null, pause?: TimerRecord) {
+  const role = user?.role;
+  const pauseEnabled = role?.role_field_05 !== false;
+  const resumeEnabled = role?.role_field_04 == null ? pauseEnabled : role.role_field_04 === 1;
+  const legacy = pause?.approvalRequired === true;
+  return {
+    approvalRequired: pauseEnabled && (!pause || (pause.pauseApprovalRequired ?? legacy)),
+    resumeApprovalRequired: resumeEnabled && (!pause || (pause.resumeApprovalRequired ?? legacy)),
+  };
+}
+
+export function relaxPause(event: TimerRecord, pause: boolean, resume: boolean) {
+  const old = timerPolicy(null, event);
+  event.pauseApprovalRequired = old.approvalRequired && pause;
+  event.resumeApprovalRequired = old.resumeApprovalRequired && resume;
 }
 
 export function activePause(history: TimerRecord[]) {
