@@ -1,5 +1,5 @@
-import { activePause, relaxPause, timerPolicy, type TimerRecord } from "@/lib/task-pause";
-import { LEGACY_PAUSE, roleReadAccess, roleWriteAccess, validPauseLimit } from "@/lib/role-policy";
+import { allowRoleApprovalSettings, activePause, relaxPause, timerPolicy, type TimerRecord } from "@/lib/task-pause";
+import { LEGACY_PAUSE, roleReadAccess, roleWriteAccess } from "@/lib/role-policy";
 import { type NextRequest, NextResponse } from "next/server"
 import prisma from "@/lib/prisma"
 import { requireAccess } from "@/lib/api-guard";
@@ -16,22 +16,26 @@ export async function PUT(req: NextRequest) {
     if (typeof roleId !== "string" || !roleId || !ids(permissions) || permissions.includes(LEGACY_PAUSE) ||
         (resumeApprovalRequired !== undefined && typeof resumeApprovalRequired !== "boolean") ||
         (approvalRequired !== undefined && typeof approvalRequired !== "boolean") ||
-        (pauseLimit !== undefined && !validPauseLimit(pauseLimit)) ||
-        (previous !== undefined && (!ids(previous?.permissions) || !validPauseLimit(previous.pauseLimit)))) {
-      return NextResponse.json({ error: "Invalid role, permissions or pause limit" }, { status: 400 })
+        (previous !== undefined && !ids(previous?.permissions))) {
+      return NextResponse.json({ error: "Invalid role or permissions" }, { status: 400 })
+    }
+
+    if (pauseLimit !== undefined || (!allowRoleApprovalSettings &&
+        (approvalRequired !== undefined || resumeApprovalRequired !== undefined))) {
+      return NextResponse.json({ error: "Timer settings are read-only. Reload the page." }, { status: 400 })
     }
 
     return await prisma.$transaction(async tx => {
       await tx.$queryRaw`SELECT id FROM "Role" WHERE id = ${roleId} FOR UPDATE`
       const role = await tx.role.findUnique({
         where: { id: roleId },
-        select: { role_field_03: true, role_field_04: true, role_field_05: true, rolePermissions: { where: { permissionId: { not: LEGACY_PAUSE } }, select: { permissionId: true } } },
+        select: { role_field_04: true, role_field_05: true, rolePermissions: { where: { permissionId: { not: LEGACY_PAUSE } }, select: { permissionId: true } } },
       })
       if (!role) return NextResponse.json({ error: "Role not found" }, { status: 404 })
       const old = timerPolicy({ role })
       const current = new Set(role.rolePermissions.map(row => row.permissionId))
-      if (previous && (previous.pauseLimit !== role.role_field_03 ||
-          (previous.approvalRequired !== undefined && previous.approvalRequired !== (role.role_field_05 ?? true)) ||
+      if (previous && (
+          (previous.approvalRequired !== undefined && previous.approvalRequired !== old.approvalRequired) ||
           (previous.resumeApprovalRequired !== undefined && previous.resumeApprovalRequired !== old.resumeApprovalRequired) ||
           previous.permissions.length !== current.size || previous.permissions.some((id: string) => !current.has(id)))) {
         return NextResponse.json({ error: "This role changed. Reload before saving." }, { status: 409 })
@@ -68,8 +72,8 @@ export async function PUT(req: NextRequest) {
           })
         }
       }
-      await tx.role.update({ where: { id: roleId }, data: {
-        role_field_03: pauseLimit, role_field_05: pause, role_field_04: Number(resume)
+      if (allowRoleApprovalSettings) await tx.role.update({ where: { id: roleId }, data: {
+        role_field_05: pause, role_field_04: Number(resume)
       } })
       return NextResponse.json({ success: true })
     })

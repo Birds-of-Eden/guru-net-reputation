@@ -42,6 +42,7 @@ function truncateWords(text: string, maxWords: number): string {
 
 export function NotificationBell({ apiBase = "/api/notifications" }: NotificationBellProps) {
   const router = useRouter();
+  const [open, setOpen] = useState(false);
 
   // SWR hooks
   const {
@@ -113,10 +114,16 @@ export function NotificationBell({ apiBase = "/api/notifications" }: Notificatio
 
   // open one notification
   const openNotification = async (n: any) => {
+    setOpen(false);
     await markOneRead(n.id, apiBase);
     refreshCount();
     refreshList();
-    if (n.targetPath) router.push(n.targetPath);
+    if (!n.targetPath) return;
+    if (n.targetPath.startsWith("/admin/tasks?tab=approvals") && n.targetPath === location.pathname + location.search) {
+      document.getElementById("focused-approval")?.scrollIntoView({ block: "center" });
+      return;
+    }
+    router.push(n.targetPath, { scroll: !n.targetPath.startsWith("/admin/tasks?tab=approvals") });
   };
 
   // header right controls
@@ -154,7 +161,7 @@ export function NotificationBell({ apiBase = "/api/notifications" }: Notificatio
   );
 
   return (
-    <Popover>
+    <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
         <Button
           variant="ghost"

@@ -30,10 +30,17 @@ const roleBasePath = (role?: string | null) => {
 
 const buildTargetPath = (
   role: string | null | undefined,
-  notification: { message?: string; id: number; taskId?: string | null },
+  notification: { notification_field_01?: string | null; createdAt?: Date; message?: string; id: number; taskId?: string | null },
   task?: { clientId?: string | null; client?: { name?: string | null } | null }
 ) => {
   const basePath = roleBasePath(role);
+  const request = /^(Pause|Resume) approval needed - /.exec(notification.message ?? "");
+  if (role === "admin" && notification.taskId && request) {
+    const params = new URLSearchParams({ tab: "approvals", taskId: notification.taskId, kind: request[1] });
+    if (notification.notification_field_01) params.set("pauseId", notification.notification_field_01);
+    else if (notification.createdAt) params.set("notifiedAt", notification.createdAt.toISOString());
+    return `/admin/tasks?${params}`;
+  }
   if (notification.taskId && task?.clientId) {
     const params = new URLSearchParams();
     params.set("clientId", task.clientId);
@@ -42,7 +49,7 @@ const buildTargetPath = (
     }
     params.set("taskId", notification.taskId);
     const taskPath =
-      role === "agent" && !/^(Pause|Resume) approval needed - /.test(notification.message ?? "") ? `${basePath}/agent_tasks` : `${basePath}/tasks`;
+      role === "agent" && !request ? `${basePath}/agent_tasks` : `${basePath}/tasks`;
     return `${taskPath}?${params.toString()}`;
   }
 

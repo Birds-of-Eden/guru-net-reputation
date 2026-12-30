@@ -34,3 +34,7 @@ You can check out [the Next.js GitHub repository](https://github.com/vercel/next
 The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
 
 Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+
+## Task pause limit
+
+Set `PAUSED_TASKS_PER_CLIENT=5` in the server environment and restart the server. The limit applies separately to each assignee and client across all roles. An empty value allows unlimited pauses, 0 disables new pauses, and missing or invalid values default to 5. Existing pauses can still go through approval and resume.

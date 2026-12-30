@@ -11,7 +11,7 @@ function stub(path: string, exports: unknown) {
 
 const agent = { id: "agent", role: "agent", permissions: [] as string[] };
 let actor: { id: string; role: string; permissions?: string[] } = agent;
-let limit: number | null = null;
+process.env.PAUSED_TASKS_PER_CLIENT = "";
 const task = {
   assignedTo: { role: { role_field_05: true } },
   name: "Test", assignedToId: agent.id, clientId: "client-1", assignment: null, status: "pending",
@@ -30,7 +30,7 @@ const tx = {
       return { count: 1 };
     },
   },
-  user: { findUnique: () => ({ role: { role_field_03: limit } }), findMany: () => [{ id: "admin" }, { id: "manager" }] },
+  user: { findMany: () => [{ id: "admin" }, { id: "manager" }] },
   activityLog: { create: () => null },
   notification: {
     createMany: ({ data }: { data: Notification[] }) => notifications.push(...data),
@@ -42,11 +42,23 @@ stub("../lib/prisma", { __esModule: true, default: {
   notification: {
     count: () => 1,
     findMany: () => [{
-      id: 1, message: "Resume approval needed - Test", taskId: "task-1", task: { clientId: "client-1", client: { name: "Zisan BZS" } },
+      id: 1, notification_field_01: "pause-1", message: "Resume approval needed - Test", taskId: "task-1", task: { clientId: "client-1", client: { name: "Zisan BZS" } },
+    }, {
+      id: 2, message: "Pause approval needed - Test", taskId: "task-2", createdAt: new Date(0),
+    }, {
+      id: 3, message: "Updated task", taskId: "task-3", task: { clientId: "client-1" },
     }],
   },
   task: {
     findMany: ({ where, select }: { where: { dueDate?: unknown; AND: unknown[]; OR?: unknown[]; status?: { in: string[] } }; select: { pauseReasons?: boolean } }) => {
+      if ("pauseReasons" in where) {
+        const paused = { status: "paused", name: "Task", assignedTo: null };
+        const event = { reason: "Break", approvalRequired: true };
+        return [
+          { ...paused, id: "first", client: { name: "Client A" }, pauseReasons: [{ ...event, timestamp: "2026-12-01" }] },
+          { ...paused, id: "second", assignment: { client: { name: "Client B" } }, pauseReasons: [{ ...event, timestamp: "2026-12-02" }] },
+        ];
+      }
       if (where.OR) {
         assert.equal(select.pauseReasons, true);
         return ["pending", "paused", "in_progress", "completed"].map((status, index) => ({
@@ -81,6 +93,7 @@ test("pause approval and separate resume history", async () => {
   await send({ reason: "__START__" });
   await send({ reason: "Rest Break", note: "   " }, 400);
   await send({ reason: "Rest Break", note: "  Taking a short break  " });
+  assert.equal((notifications[0] as Notification & { notification_field_01: string }).notification_field_01, task.pauseReasons[1].id);
   assert.equal(task.pauseReasons[1].agentNote, "Taking a short break");
   await send({ reason: "Rest Break" }, 409);
   assert.equal(task.status, "paused");
@@ -121,14 +134,14 @@ test("pause approval and separate resume history", async () => {
   assert.equal(task.pauseReasons[1].resumeRequest?.approval?.by, "admin");
   assert.equal(notifications.at(-1)?.userId, agent.id);
   actor = agent;
-  limit = 0;
+  process.env.PAUSED_TASKS_PER_CLIENT = "0";
   await send({ reason: "__RESUME__" });
   await send({ reason: "__AUTO_PAUSE___OFFLINE" }, 409);
   await send({ reason: "Break", note: "Pause" }, 409);
-  limit = 1;
+  process.env.PAUSED_TASKS_PER_CLIENT = "1";
   await send({ reason: "__AUTO_PAUSE___OFFLINE" }, 409);
   await send({ reason: "Break", note: "Pause" }, 409);
-  limit = 2;
+  process.env.PAUSED_TASKS_PER_CLIENT = "2";
   assert.equal(task.status, "in_progress");
   await send({ reason: "Another break", note: "Second break" });
   actor = { id: "admin", role: "admin" };
@@ -160,6 +173,12 @@ test("review notifications target the matching client and task for each reviewer
     actor = { id: role, role };
     const response = await GET(new Request("http://localhost/api/notifications"));
     const { notifications } = await response.json();
+    if (role === "admin") {
+      assert.equal(notifications[0].targetPath, "/admin/tasks?tab=approvals&taskId=task-1&kind=Resume&pauseId=pause-1");
+      assert.equal(notifications[1].targetPath, "/admin/tasks?tab=approvals&taskId=task-2&kind=Pause&notifiedAt=1970-01-01T00%3A00%3A00.000Z");
+      assert.equal(notifications[2].targetPath, "/admin/tasks?clientId=client-1&taskId=task-3");
+      continue;
+    }
     assert.equal(notifications[0].targetPath,
       `/${role}/tasks?clientId=client-1&clientName=Zisan+BZS&taskId=task-1`);
   }
@@ -202,9 +221,9 @@ test("delegated reviewers see only their approval actions", async () => {
   }
 });
 
-test("turning off approval releases pending pauses and skips new review requests", async () => {
+test("legacy pauses stay exempt and old disabled roles require both approvals on new pauses", async () => {
   actor = agent;
-  limit = 2;
+  process.env.PAUSED_TASKS_PER_CLIENT = "2";
   task.status = "paused";
   task.pauseReasons = [{ id: "old", reason: "Site Banned", timestamp: new Date().toISOString(), pausedBy: agent.id }];
   task.assignedTo.role.role_field_05 = false;
@@ -215,15 +234,12 @@ test("turning off approval releases pending pauses and skips new review requests
   assert.equal(task.pauseReasons[0].approval, undefined);
   await send({ reason: "Break", note: "Taking a break" });
   assert.equal(task.status, "paused");
-  assert.equal(notifications.length, sent);
-  actor = { id: "admin", role: "admin" };
-  await send({ action: "approve", pauseId: task.pauseReasons.at(-1)?.id, note: "a".repeat(250) }, 409);
-  actor = agent;
-  await send({ reason: "__RESUME__" });
-  limit = 1;
-  await send({ reason: "Break", note: "Limit still applies" }, 409);
+  assert.equal(notifications.length, sent + 2);
+  assert.equal(task.pauseReasons.at(-1)?.pauseApprovalRequired, true);
+  assert.equal(task.pauseReasons.at(-1)?.resumeApprovalRequired, true);
+  await send({ reason: "__RESUME__" }, 409);
   task.assignedTo.role.role_field_05 = true;
-  limit = null;
+  process.env.PAUSED_TASKS_PER_CLIENT = "";
 });
 
 test("each gate can only relax within a pause", () => {
@@ -235,17 +251,13 @@ test("each gate can only relax within a pause", () => {
   }
 });
 
-test("independent pause and resume routes", async () => {
-  limit = null;
+test("existing pause snapshots retain independent approval requirements", async () => {
+  process.env.PAUSED_TASKS_PER_CLIENT = "";
   for (const pause of [false, true]) for (const resume of [false, true]) {
     actor = agent;
-    task.status = "in_progress";
-    task.pauseReasons = [];
-    Object.assign(task.assignedTo.role, { role_field_05: pause, role_field_04: Number(resume) });
-    const before = notifications.length;
-    await send({ reason: "__AUTO_PAUSE___RECOVERY" });
-    assert.equal(notifications.length - before, pause ? 2 : 0);
-    Object.assign(task.assignedTo.role, { role_field_05: true, role_field_04: 1 });
+    task.status = "paused";
+    task.pauseReasons = [{ id: "snapshot", timestamp: new Date().toISOString(), reason: "Break",
+      pauseApprovalRequired: pause, resumeApprovalRequired: resume }];
     const body = { pauseId: task.pauseReasons[0].id, note: "x".repeat(250) };
     if (pause) {
       await send({ reason: "__RESUME__" }, 409);
@@ -262,4 +274,23 @@ test("independent pause and resume routes", async () => {
     }
     await send({ reason: "__RESUME__" });
   }
+});
+
+test("server limit supports unlimited, disabled, numeric and fallback values", async () => {
+  const { pausedTasksPerClient } = await import("../lib/pause-limit");
+  assert.equal(pausedTasksPerClient(" "), null);
+  assert.equal(pausedTasksPerClient("0"), 0);
+  assert.equal(pausedTasksPerClient("12"), 12);
+  for (const raw of ["-1", "1.2", "bad"]) assert.equal(pausedTasksPerClient(raw), 5);
+});
+
+test("pending requests are oldest first across clients", async () => {
+  const { GET } = load("../app/api/tasks/route");
+  const queue = () => GET(new Request("http://localhost/api/tasks?approvalsOnly=1"));
+  actor = { id: "reviewer", role: "manager", permissions: ["task_pause_approve"] };
+  assert.equal((await queue()).status, 403);
+  actor = { id: "admin", role: "admin" };
+  const response = await queue();
+  assert.equal(response.status, 200);
+  assert.deepEqual((await response.json()).map((row: { clientName: string }) => row.clientName), ["Client A", "Client B"]);
 });

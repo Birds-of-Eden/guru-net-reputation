@@ -17,7 +17,3 @@ type Actor = { role?: string | null; permissions?: readonly string[] };
 export function permits(actor: Actor | null, permission: string) {
   return actor?.role === "admin" || !!actor?.permissions?.includes(permission);
 }
-
-export function validPauseLimit(value: unknown) {
-  return value === null || (typeof value === "number" && Number.isInteger(value) && value >= 0 && value <= 2147483647);
-}

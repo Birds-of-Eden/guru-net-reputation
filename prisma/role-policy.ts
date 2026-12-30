@@ -4,16 +4,6 @@ import { MANAGE_ROLES, policyPermissions } from "../lib/role-policy";
 // Install defaults only on first creation. Re-running must respect later revocations.
 export async function installRolePolicy(db: PrismaClient) {
   await db.$transaction(async tx => {
-    // Initialize new agents once. A later blank limit means unlimited.
-    await tx.role.updateMany({
-      where: { name: "agent", role_field_05: null, role_field_03: null },
-      data: { role_field_03: 5 },
-    });
-    // Leave explicit role settings intact when re-running the installer.
-    await tx.role.updateMany({
-      where: { name: "agent", role_field_05: null },
-      data: { role_field_05: false },
-    });
     const roles = await tx.role.findMany({ select: { id: true, name: true } });
     for (const permission of policyPermissions) {
       const created = await tx.permission.createMany({ data: [permission], skipDuplicates: true });

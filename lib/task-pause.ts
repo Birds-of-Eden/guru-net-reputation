@@ -17,13 +17,16 @@ export type TimerRecord = {
   resumeRequest?: { by: string; at: string; approval?: TimerApproval };
 };
 
+// Temporarily enforce both approvals for new pauses across all roles.
+export const allowRoleApprovalSettings = false;
+
 export const approvalRole = { select: { role_field_05: true, role_field_04: true } } as const;
 
 type PolicyRole = { role_field_05: boolean | null; role_field_04?: number | null };
 
 // Field 05 controls pause. Null in field 04 inherits the legacy combined setting.
 export function timerPolicy(user?: { role?: PolicyRole | null } | null, pause?: TimerRecord) {
-  const role = user?.role;
+  const role = allowRoleApprovalSettings ? user?.role : undefined;
   const pauseEnabled = role?.role_field_05 !== false;
   const resumeEnabled = role?.role_field_04 == null ? pauseEnabled : role.role_field_04 === 1;
   const legacy = pause?.approvalRequired === true;

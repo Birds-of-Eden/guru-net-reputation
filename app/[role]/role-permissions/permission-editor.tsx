@@ -15,7 +15,8 @@ import {
 
 
 import { Input } from "@/components/ui/input";
-import { MANAGE_ROLES, APPROVE_PAUSE, APPROVE_RESUME, validPauseLimit } from "@/lib/role-policy";
+import { allowRoleApprovalSettings } from "@/lib/task-pause";
+import { MANAGE_ROLES, APPROVE_PAUSE, APPROVE_RESUME } from "@/lib/role-policy";
 
 export type Permission = { id: string; name: string; description: string | null };
 type Snapshot = { permissions: Permission[]; pauseLimit: number | null; approvalRequired: boolean; resumeApprovalRequired: boolean };
@@ -128,13 +129,11 @@ export default function PermissionEditor({ initial, roleId, roleName, editable, 
   const [selected, setSelected] = useState(() => new Set(initial.permissions.map(p => p.id)));
   const [resumeApprovalRequired, setResume] = useState(initial.resumeApprovalRequired);
   const [approvalRequired, setApprovalRequired] = useState(initial.approvalRequired);
-  const [limit, setLimit] = useState(String(initial.pauseLimit ?? ""));
   const [search, setSearch] = useState("");
   const [saving, setSaving] = useState(false);
   const original = new Set(baseline.permissions.map(p => p.id));
-  const value = limit === "" ? null : Number(limit);
   const changed = (id: string) => selected.has(id) !== original.has(id);
-  const changes = permissions.filter(p => changed(p.id)).length + Number(value !== baseline.pauseLimit) + Number(resumeApprovalRequired !== baseline.resumeApprovalRequired) + Number(approvalRequired !== baseline.approvalRequired);
+  const changes = permissions.filter(p => changed(p.id)).length + Number(resumeApprovalRequired !== baseline.resumeApprovalRequired) + Number(approvalRequired !== baseline.approvalRequired);
   const locked = saving || !editable;
   useEffect(() => {
     onDirty(changes > 0);
@@ -154,17 +153,18 @@ export default function PermissionEditor({ initial, roleId, roleName, editable, 
   }
 
   async function save() {
-    if (!roleId || locked || !validPauseLimit(value)) return;
+    if (!roleId || locked) return;
     setSaving(true);
     try {
       const res = await fetch("/api/roles/permissions", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ roleId, permissions: [...selected], pauseLimit: value, resumeApprovalRequired, approvalRequired,
-          previous: { permissions: [...original], pauseLimit: baseline.pauseLimit, resumeApprovalRequired: baseline.resumeApprovalRequired, approvalRequired: baseline.approvalRequired } }),
+        body: JSON.stringify({ roleId, permissions: [...selected],
+          ...(allowRoleApprovalSettings ? { resumeApprovalRequired, approvalRequired } : {}),
+          previous: { permissions: [...original], ...(allowRoleApprovalSettings ? { resumeApprovalRequired: baseline.resumeApprovalRequired, approvalRequired: baseline.approvalRequired } : {}) } }),
       });
       if (!res.ok) throw new Error((await res.json()).error);
-      const snapshot = { permissions: permissions.filter(p => selected.has(p.id)), pauseLimit: value, resumeApprovalRequired, approvalRequired };
+      const snapshot = { permissions: permissions.filter(p => selected.has(p.id)), pauseLimit: baseline.pauseLimit, resumeApprovalRequired, approvalRequired };
       setBaseline(snapshot);
       void mutate(key => typeof key === "string" && key.split("?")[0] === `/api/role-permissions/${roleId}`,
         snapshot, { revalidate: false });
@@ -492,8 +492,8 @@ export default function PermissionEditor({ initial, roleId, roleName, editable, 
                   {Object.entries(filteredPermissions).map(
                     ([categoryId, items]) => {
                       const perms = items.filter(p => [p.id, p.name, p.description].join(" ").toLowerCase().includes(search.trim().toLowerCase()));
-                      const showLimit = categoryId === "tasks" && "pause limit".includes(search.trim().toLowerCase());
-                      const showApproval = categoryId === "tasks" && "require pause and resume approval require approval to pause require approval to resume".includes(search.trim().toLowerCase());
+                      const showLimit = categoryId === "tasks" && "paused tasks per client pause limit".includes(search.trim().toLowerCase());
+                      const showApproval = allowRoleApprovalSettings && categoryId === "tasks" && "require pause and resume approval require approval to pause require approval to resume".includes(search.trim().toLowerCase());
                       if (!perms.length && !showLimit && !showApproval) return null;
                       const allSelected = perms.every(p => selected.has(p.id));
 
@@ -543,13 +543,13 @@ export default function PermissionEditor({ initial, roleId, roleName, editable, 
                           {isExpanded && (
                             <div className="p-4 bg-white grid grid-cols-1 md:grid-cols-2 gap-3 dark:bg-card">
                               {showLimit && (
-                                <label className="flex items-center justify-between gap-3 rounded-lg border p-3 md:col-span-2">
-                                  <span>
+                                <div className="flex items-center justify-between gap-3 rounded-lg border p-3 md:col-span-2">
+                                  <div>
                                     <span className="font-medium">Paused tasks per client</span>
-                                  </span>
-                                  <Input type="number" min={0} max={2147483647} step={1} placeholder="Unlimited"
-                                    className="w-28" disabled={locked} value={limit} onChange={e => setLimit(e.target.value)} />
-                                </label>
+                                    <p className="text-sm text-muted-foreground">Set by the server for all roles.</p>
+                                  </div>
+                                  <span className="font-medium">{baseline.pauseLimit ?? "Unlimited"}</span>
+                                </div>
                               )}
                               {showApproval && (
                                 <fieldset className="space-y-3 rounded-lg border p-3 md:col-span-2" disabled={locked}>
@@ -640,8 +640,8 @@ export default function PermissionEditor({ initial, roleId, roleName, editable, 
           {changes > 0 && (
             <div className="flex items-center justify-end gap-3 border-t p-3 text-sm">
               <span className="mr-auto">{changes} unsaved</span>
-              <button disabled={saving} onClick={() => { setSelected(original); setResume(baseline.resumeApprovalRequired); setApprovalRequired(baseline.approvalRequired); setLimit(String(baseline.pauseLimit ?? "")); }}>Discard</button>
-              <button disabled={saving || !validPauseLimit(value)} className="rounded-lg bg-blue-600 px-3 py-2 text-white hover:bg-blue-700" onClick={save}>
+              <button disabled={saving} onClick={() => { setSelected(original); setResume(baseline.resumeApprovalRequired); setApprovalRequired(baseline.approvalRequired); }}>Discard</button>
+              <button disabled={saving} className="rounded-lg bg-blue-600 px-3 py-2 text-white hover:bg-blue-700" onClick={save}>
                 {saving ? "Saving..." : "Save changes"}
               </button>
             </div>

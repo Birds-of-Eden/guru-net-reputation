@@ -1,3 +1,4 @@
+import { approvalPage, approvalRows } from "@/lib/task-approvals";
 // app/api/tasks/route.ts
 
 import { getAuthUser } from "@/lib/getAuthUser";
@@ -167,8 +168,31 @@ export async function GET(req: Request) {
     }
 
     // ----- Fetch tasks -----
-    const actor = clientId ? await getAuthUser() : null;
+    const approvalsOnly = searchParams.get("approvalsOnly") === "1";
+    const actor = clientId || approvalsOnly ? await getAuthUser() : null;
     const reviewer = permits(actor, APPROVE_PAUSE) || permits(actor, APPROVE_RESUME);
+    if (approvalsOnly) {
+      if (!actor || !reviewer || (!clientId && actor.role !== "admin")) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+      // Include reviewed tasks after the timer resumes, independently of the task page limit.
+      const candidates = await prisma.task.findMany({
+        where: {
+          ...where,
+          pauseReasons: { not: [] },
+          AND: [...where.AND, { OR: [
+            { client: { is: visibleClient } },
+            { clientId: null, assignment: { is: { client: { is: visibleClient } } } },
+          ] }],
+        },
+        select: {
+          id: true, name: true, status: true, pauseReasons: true,
+          client: { select: { name: true } },
+          assignment: { select: { client: { select: { name: true } } } },
+          assignedTo: { select: { id: true, name: true, role: approvalRole } },
+        },
+      });
+      const rows = approvalRows(candidates, actor);
+      return NextResponse.json(searchParams.has("pageSize") ? approvalPage(rows, searchParams) : rows);
+    }
     const focusId = clientId && searchParams.get("focusTaskId");
     const select = {
       id: true,
@@ -224,7 +248,7 @@ export async function GET(req: Request) {
         actor?.id !== current.pausedBy && actor?.id !== current.resumeRequest?.by &&
         permits(actor, current.resumeRequest ? APPROVE_RESUME : APPROVE_PAUSE);
       return { ...task, pauseReasons, canReview, ...policy };
-    }));
+    }), { headers: { "X-Can-Review": String(reviewer) } });
   } catch (error) {
     console.error("Error fetching tasks:", error);
     return NextResponse.json(

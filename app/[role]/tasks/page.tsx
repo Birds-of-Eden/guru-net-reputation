@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState, useCallback, useMemo, useRef } from "react";
-import { useSearchParams } from "next/navigation";
+import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { format, subDays } from "date-fns";
 import { toast } from "sonner";
 import DOMPurify from "dompurify";
@@ -46,6 +46,8 @@ import {
 import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
 
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { TaskApprovals } from "@/components/task-approvals";
 import { PauseReview } from "@/components/pause-review";
 import type { TimerRecord } from "@/lib/task-pause";
 
@@ -113,7 +115,11 @@ const stripHtml = (html: string) => {
 
 export default function TasksPage() {
   const searchParams = useSearchParams();
+  const isAdminPage = useParams<{ role: string }>().role === "admin";
+  const router = useRouter();
+  const approvalsOpen = isAdminPage && searchParams.get("tab") === "approvals";
   const [allTasks, setAllTasks] = useState<Task[]>([]);
+  const [canReviewRequests, setCanReviewRequests] = useState(false);
   const [modalTasks, setModalTasks] = useState<Task[]>([]);
   const [clients, setClients] = useState<ClientStats[]>([]);
   const [stats, setStats] = useState<DashboardStats>({
@@ -234,7 +240,10 @@ export default function TasksPage() {
         const res = await fetch(`${url}&includePaused=1`, { cache: "no-store" });
         if (!res.ok) throw new Error("Failed to fetch client tasks");
         const data: Task[] = await res.json();
-        if (modalRequest.current === requestId) setModalTasks(data);
+        if (modalRequest.current === requestId) {
+          setCanReviewRequests(res.headers.get("X-Can-Review") === "true");
+          setModalTasks(data);
+        }
       } catch (err) {
         console.error(err);
         if (!background && modalRequest.current === requestId) toast.error("Failed to load client tasks");
@@ -254,6 +263,10 @@ export default function TasksPage() {
   const focusTaskIdParam = searchParams.get("taskId");
 
   useEffect(() => {
+    if (approvalsOpen) {
+      setClientModalOpen(false);
+      return;
+    }
     if (!clientIdParam) return;
     setSelectedClient(clientIdParam);
     setSelectedClientName(clientNameParam);
@@ -266,7 +279,7 @@ export default function TasksPage() {
       setTaskSearchQuery("");
     }
     void fetchTasksForClient(clientIdParam, focusTaskIdParam);
-  }, [clientIdParam, clientNameParam, focusTaskIdParam, fetchTasksForClient]);
+  }, [approvalsOpen, clientIdParam, clientNameParam, focusTaskIdParam, fetchTasksForClient]);
 
   useEffect(() => {
     if (!clientModalOpen || clientModalLoading || !selectedClient) return;
@@ -477,6 +490,15 @@ export default function TasksPage() {
 
   return (
     <div className="py-8 px-4 md:px-6">
+      <Tabs value={approvalsOpen ? "approvals" : "overview"}
+        onValueChange={tab => router.replace(tab === "approvals" ? "/admin/tasks?tab=approvals" : "/admin/tasks")}>
+        {isAdminPage && (
+          <TabsList aria-label="Task views" className="mb-5 bg-muted">
+            <TabsTrigger value="overview"><List className="mr-2 size-4" />Task Dashboard</TabsTrigger>
+            <TabsTrigger value="approvals"><CheckCircle className="mr-2 size-4" />Approvals</TabsTrigger>
+          </TabsList>
+        )}
+        <TabsContent value="overview" className="mt-0">
       {/* Header / Filters */}
       <div className="relative overflow-hidden rounded-3xl border border-slate-200/70 dark:border-slate-700/60 bg-white/95 dark:bg-slate-900/95 shadow-[0_20px_60px_-20px_rgba(15,23,42,0.25)] mb-8">
         <div className="absolute inset-0 bg-[radial-gradient(circle_at_top_right,rgba(59,130,246,0.14),transparent_28%),radial-gradient(circle_at_left,rgba(16,185,129,0.10),transparent_24%)] pointer-events-none" />
@@ -664,7 +686,15 @@ export default function TasksPage() {
         )}
       </div>
 
-      {/* No "All Tasks" section per your request */}
+        </TabsContent>
+        {isAdminPage && (
+          <TabsContent value="approvals" className="mt-0 rounded-2xl border bg-card p-4 shadow-sm md:p-6">
+            <h1 className="mb-2 text-2xl font-bold">Pause and resume approvals</h1>
+            <TaskApprovals key={searchParams.toString()} focusTaskId={focusTaskIdParam} focusKind={searchParams.get("kind")}
+              pauseId={searchParams.get("pauseId")} notifiedAt={searchParams.get("notifiedAt")} />
+          </TabsContent>
+        )}
+      </Tabs>
 
       {/* Client Tasks Modal */}
       <Dialog
@@ -679,6 +709,7 @@ export default function TasksPage() {
             setStatusFilter("all");
             setCategoryFilter("all");
             setPriorityFilter("all");
+            setCanReviewRequests(false);
             setModalTasks([]);
           }
         }}
@@ -704,6 +735,12 @@ export default function TasksPage() {
               </DialogHeader>
             </div>
 
+            <Tabs defaultValue="tasks" key={selectedClient} className="flex min-h-0 flex-1 flex-col">
+              {canReviewRequests && <TabsList className="mx-6 my-2 self-start bg-muted">
+                <TabsTrigger value="tasks">All tasks</TabsTrigger>
+                <TabsTrigger value="approvals">Approvals</TabsTrigger>
+              </TabsList>}
+              <TabsContent value="tasks" className="mt-0 flex min-h-0 flex-1 flex-col data-[state=inactive]:hidden">
             {/* Filter Section */}
             <div className="px-6 py-4 border-b bg-linear-to-r from-slate-50 to-blue-50 dark:from-slate-900 dark:to-slate-800">
               <div className="flex flex-wrap gap-3 pt-1">
@@ -854,6 +891,13 @@ export default function TasksPage() {
                 </div>
               )}
             </div>
+
+              </TabsContent>
+              <TabsContent value="approvals" className="mt-0 min-h-0 flex-1 overflow-y-auto px-6 py-4">
+                {canReviewRequests && selectedClient && <TaskApprovals clientId={selectedClient}
+                  onApproved={() => void fetchTasksForClient(selectedClient, focusTaskId, true)} />}
+              </TabsContent>
+            </Tabs>
 
             <DialogFooter className="px-6 py-4 border-t bg-slate-50 dark:bg-slate-900">
               <Button

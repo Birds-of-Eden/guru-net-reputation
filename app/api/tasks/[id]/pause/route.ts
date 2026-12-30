@@ -1,3 +1,4 @@
+import { pausedTasksPerClient } from "@/lib/pause-limit";
 import { getAuthUser } from "@/lib/getAuthUser";
 import prisma from "@/lib/prisma";
 import { tasksWithoutRemovedAssets } from "@/lib/template-site-assets";
@@ -6,11 +7,8 @@ import { APPROVE_PAUSE, APPROVE_RESUME, permits } from "@/lib/role-policy";
 
 const fail = (message: string, status = 409) => Response.json({ message }, { status });
 
-async function pauseCapacity(db: Pick<typeof prisma, "task" | "user">, userId: string, clientId: string | null) {
-  const owner = await db.user.findUnique({
-    where: { id: userId }, select: { role: { select: { role_field_03: true } } },
-  });
-  const limit = owner?.role?.role_field_03 ?? null;
+async function pauseCapacity(db: Pick<typeof prisma, "task">, userId: string, clientId: string | null) {
+  const limit = pausedTasksPerClient();
   if (limit === null || limit === 0 || !clientId) return { limit, used: 0 };
   const candidates = await db.task.findMany({
     where: {
@@ -157,6 +155,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       });
       await tx.notification.createMany({ data: reviewers.map(({ id: userId }) => ({
         userId, taskId: id, type: "general" as const,
+        notification_field_01: history.at(-1)!.id ?? history.at(-1)!.timestamp,
         message: requestingResume
           ? `Resume approval needed - ${name} wants to resume "${task.name}".`
           : `Pause approval needed - ${name} paused "${task.name}" (${reason})`,

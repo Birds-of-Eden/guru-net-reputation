@@ -7,7 +7,10 @@ import { activePause, noteLength, type TimerRecord } from "@/lib/task-pause";
 
 const date = (at: string) => new Date(at).toLocaleString();
 
-export function PauseReview({ taskId, records, paused, canReview, resumeRequired, approvalRequired }: {
+export function PauseReview({ taskId, records, paused, canReview, resumeRequired, approvalRequired, onApproved, summary, expanded }: {
+  summary?: React.ReactNode;
+  expanded?: boolean;
+  onApproved?: (entry: TimerRecord) => void;
   resumeRequired?: boolean;
   approvalRequired?: boolean;
   canReview?: boolean;
@@ -41,6 +44,7 @@ export function PauseReview({ taskId, records, paused, canReview, resumeRequired
       const data = await response.json();
       if (!response.ok) throw new Error(data.message);
       setSaved(data.pauseReasons.at(-1));
+      onApproved?.(data.pauseReasons.at(-1));
       setNote("");
       toast.success(reviewingResume ? "Resume approved" : "Pause approved");
     } catch (error) {
@@ -51,15 +55,16 @@ export function PauseReview({ taskId, records, paused, canReview, resumeRequired
   }
 
   return (
-    <div className="mt-3 space-y-2 cursor-default text-xs" onClick={e => e.stopPropagation()}>
+    <div className={summary ? "text-sm" : "mt-3 space-y-2 cursor-default text-xs"} onClick={e => e.stopPropagation()}>
       {history.reverse().map((entry, index) => {
         const local = entry === current ? updated : undefined;
         const approval = entry.approval ?? local?.approval;
         const resume = entry.resumeRequest;
         const resumeApproval = resume?.approval ?? local?.resumeRequest?.approval;
         return (
-          <details key={entry.id ?? entry.timestamp} open={index === 0 && paused}
-            className="rounded-lg border border-orange-200 bg-orange-50/70 p-3 dark:bg-orange-950/30 dark:border-orange-900">
+          <details key={entry.id ?? entry.timestamp} open={index === 0 && (expanded ?? paused)}
+            className={summary ? "group" : "rounded-lg border border-orange-200 bg-orange-50/70 p-3 dark:bg-orange-950/30 dark:border-orange-900"}>
+            {summary ? <summary className="cursor-pointer list-none rounded-xl focus-visible:ring-2 focus-visible:ring-blue-500 [&::-webkit-details-marker]:hidden">{summary}</summary> : (
             <summary className="cursor-pointer font-semibold break-words">
               {entry.reason.replace("__AUTO_PAUSE__", "Auto pause ")}
               {entry === current && (
@@ -68,8 +73,8 @@ export function PauseReview({ taskId, records, paused, canReview, resumeRequired
                     : approvalRequired && !approval ? "Pause approval needed" : resumeRequired ? "Awaiting resume request" : approval ? "Pause approved" : "No approval required"}
                 </span>
               )}
-            </summary>
-            <div className="mt-2 space-y-2">
+            </summary>)}
+            <div className={summary ? "space-y-3 border-t px-4 py-4" : "mt-2 space-y-2"}>
               <p>{entry.agentName || entry.pausedBy} paused at {date(entry.timestamp)}</p>
               {entry.agentNote && <p className="whitespace-pre-wrap break-words"><strong>Agent note</strong> {entry.agentNote}</p>}
               {approval && (

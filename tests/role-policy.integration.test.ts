@@ -25,20 +25,36 @@ test("role edits and concurrent pause limits on local PostgreSQL", {
   stub("../lib/getAuthUser", { getAuthUser: () => actor });
   // Keep all notifications and activity logs out of the development database.
   stub("../lib/prisma", { __esModule: true, default: {
+    task: db.task,
     $transaction: (fn: (tx: unknown) => Promise<unknown>) => db.$transaction(tx => fn({
       ...tx, $queryRaw: tx.$queryRaw.bind(tx),
       user: tx.user, role: tx.role, rolePermission: tx.rolePermission, permission: tx.permission, task: tx.task,
-      notification: { updateMany: () => null, createMany: () => null }, activityLog: { create: () => null },
+      notification: { create: () => null, updateMany: () => null, createMany: () => null }, activityLog: { create: () => null },
     })),
   } });
   const { PUT } = load("../app/api/roles/permissions/route");
+  const { GET } = load("../app/api/tasks/route");
   const { POST } = load("../app/api/tasks/[id]/pause/route");
   const request = (body: unknown) => new Request("http://localhost", { method: "POST", body: JSON.stringify(body) });
-  const edit = (pauseLimit: unknown) => PUT(request({
-    roleId: id, permissions: [], pauseLimit, approvalRequired: false, previous: { permissions: [], pauseLimit: null },
+  const edit = (options = {}) => PUT(request({
+    roleId: id, permissions: [], previous: { permissions: [] }, ...options,
   }));
+  const approveBoth = async (taskId: string) => {
+    const row = await db.task.findUniqueOrThrow({ where: { id: taskId } });
+    const pauseId = (row.pauseReasons as { id: string }[]).at(-1)!.id;
+    for (const action of ["approve", "requestResume", "approveResume"]) {
+      const reviewer = action !== "requestResume";
+      actor.id = reviewer ? secondAgent : id;
+      actor.role = reviewer ? "admin" : "test";
+      const res = await POST(request({ action, pauseId, note: "x".repeat(250) }), { params: Promise.resolve({ id: taskId }) });
+      assert.equal(res.status, 200);
+    }
+    actor.id = id;
+    actor.role = "test";
+  };
   try {
-    await db.role.create({ data: { id, name: id } });
+    process.env.PAUSED_TASKS_PER_CLIENT = "1";
+    await db.role.create({ data: { id, name: id, role_field_03: 0, role_field_05: false, role_field_04: 0 } });
     await db.client.createMany({ data: [
       { id: clientA, name: "Client A", socialMedia: {} },
       { id: clientB, name: "Client B", socialMedia: {} },
@@ -55,11 +71,12 @@ test("role edits and concurrent pause limits on local PostgreSQL", {
       id: secondTask, assignedToId: secondAgent, clientId: clientA,
       name: "Second agent timer", status: "in_progress",
     } });
-    assert.equal((await edit(1)).status, 403);
+    assert.equal((await edit()).status, 403);
     actor.permissions = ["manage_role_permissions"];
-    for (const limit of [-1, 0.5, "1", 2147483648]) assert.equal((await edit(limit)).status, 400);
-    assert.equal((await edit(1)).status, 200);
-    assert.equal((await edit(2)).status, 409);
+    assert.equal((await edit({ pauseLimit: 2 })).status, 400);
+    assert.equal((await edit({ approvalRequired: false })).status, 400);
+    assert.equal((await edit()).status, 200);
+    assert.equal((await edit({ previous: { permissions: ["stale"] } })).status, 409);
     const saved = await db.role.findUniqueOrThrow({ where: { id } });
     assert.equal(saved.role_field_05, false);
     actor.permissions = [];
@@ -68,14 +85,32 @@ test("role edits and concurrent pause limits on local PostgreSQL", {
     assert.deepEqual(replies.map(r => r.status).sort(), [200, 409]);
     assert.equal(await db.task.count({ where: { assignedToId: id, status: "paused" } }), 1);
     const paused = tasks[replies.findIndex(r => r.status === 200)];
+    const queue = () => GET(new Request(`http://localhost/api/tasks?approvalsOnly=1&clientId=${clientA}`));
+    assert.equal((await queue()).status, 403);
+    actor.role = "admin";
+    const pending = await (await queue()).json();
+    assert.equal(pending.length, 1);
+    assert.equal(pending[0].approved, false);
+    assert.equal(pending[0].canReview, false);
+    actor.role = "test";
+    await approveBoth(paused);
     const resumed = await POST(request({ reason: "__RESUME__" }), { params: Promise.resolve({ id: paused }) });
     assert.equal(resumed.status, 200);
     assert.equal((await resumed.json()).status, "in_progress");
+    actor.role = "admin";
+    const page = await GET(new Request(`http://localhost/api/tasks?approvalsOnly=1&clientId=${clientA}&pageSize=10&kind=Resume&reviewStatus=approved`));
+    const result = await page.json();
+    assert.equal(result.total, 1);
+    assert.equal(result.items[0].kind, "Resume");
+    const reviewed = await (await queue()).json();
+    assert.deepEqual(reviewed.map((row: { kind: string; approved: boolean }) => [row.kind, row.approved]),
+      [["Resume", true], ["Pause", true]]);
+    actor.role = "test";
 
     // Five paused tasks for Client A block starts and pauses for Client A only.
     const timer = (index: number, reason: string) => POST(request({ reason, note: "Break" }),
       { params: Promise.resolve({ id: tasks[index] }) });
-    await db.role.update({ where: { id }, data: { role_field_03: 5 } });
+    process.env.PAUSED_TASKS_PER_CLIENT = "5";
     await db.task.createMany({ data: tasks.slice(2).map((taskId, index) => ({
       id: taskId, assignedToId: id,
       clientId: index === 4 ? null : index === 5 ? clientA : index >= 3 ? clientB : clientA,
@@ -98,35 +133,23 @@ test("role edits and concurrent pause limits on local PostgreSQL", {
     assert.equal((await timer(5, "__AUTO_PAUSE___OFFLINE")).status, 409);
     assert.equal((await timer(6, "__AUTO_PAUSE___OFFLINE")).status, 200);
     assert.equal((await db.task.findUniqueOrThrow({ where: { id: tasks[6] } })).status, "paused");
+    for (const index of [0, 1, 2, 3, 5, 6]) await approveBoth(tasks[index]);
     assert.equal((await timer(0, "__RESUME__")).status, 200);
     assert.equal((await timer(7, "__START__")).status, 200);
     assert.equal((await timer(6, "__START__")).status, 200);
 
     // A reduced limit must still allow people to work through the existing backlog.
-    await db.role.update({ where: { id }, data: { role_field_03: 2 } });
+    process.env.PAUSED_TASKS_PER_CLIENT = "2";
     assert.equal((await timer(5, "__START__")).status, 200);
     assert.equal((await timer(1, "__RESUME__")).status, 200);
     assert.equal((await timer(2, "__RESUME__")).status, 200);
     assert.equal((await timer(3, "__RESUME__")).status, 200);
     assert.equal((await timer(7, "__START__")).status, 200);
-    await db.role.update({ where: { id }, data: { role_field_03: 0 } });
+    process.env.PAUSED_TASKS_PER_CLIENT = "0";
     assert.equal((await timer(5, "__START__")).status, 200);
     assert.equal((await timer(5, "Break")).status, 409);
 
-    const configure = async (approvalRequired: boolean) => {
-      actor.permissions = ["manage_role_permissions"];
-      const result = await PUT(request({
-        roleId: id, permissions: [], pauseLimit: null, approvalRequired,
-      }));
-      assert.equal(result.status, 200);
-      actor.permissions = [];
-    };
-    await configure(true);
-    assert.equal((await timer(5, "Break")).status, 200);
-    assert.equal((await timer(5, "__RESUME__")).status, 409);
-    await configure(false);
-    await configure(true);
-    assert.equal((await timer(5, "__RESUME__")).status, 200);
+    process.env.PAUSED_TASKS_PER_CLIENT = "";
     assert.equal((await timer(5, "Break")).status, 200);
     assert.equal((await timer(5, "__RESUME__")).status, 409);
   } finally {

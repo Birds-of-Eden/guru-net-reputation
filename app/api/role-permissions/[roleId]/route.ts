@@ -1,3 +1,4 @@
+import { pausedTasksPerClient } from "@/lib/pause-limit";
 import { timerPolicy } from "@/lib/task-pause";
 import { LEGACY_PAUSE, roleReadAccess, roleWriteAccess } from "@/lib/role-policy";
 // app/api/role-permissions/[roleId]/route.ts
@@ -37,7 +38,7 @@ export async function GET(
 
     const permissions = role.rolePermissions.map((rp) => rp.permission);
 
-    return NextResponse.json({ success: true, role: role.name, pauseLimit: role.role_field_03, ...timerPolicy({ role }), permissions });
+    return NextResponse.json({ success: true, role: role.name, pauseLimit: pausedTasksPerClient(), ...timerPolicy({ role }), permissions });
   } catch (error) {
     console.error("Error fetching permissions for role:", error);
     return NextResponse.json(
