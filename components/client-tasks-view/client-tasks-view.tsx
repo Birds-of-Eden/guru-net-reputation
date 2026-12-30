@@ -98,6 +98,7 @@ export interface Task {
   completedAt: string | null;
   createdAt: string;
   updatedAt: string;
+  approvalRequired?: boolean;
   pauseReasons?: Array<{
     reason?: string | null;
     timestamp?: string | null;
@@ -1156,6 +1157,20 @@ export function ClientTasksView({
     } catch {}
   }, []);
 
+  const reconcileRejectedPause = useCallback(async (taskId: string, response: Response) => {
+    const error = await response.json().catch(() => null);
+    toast.error(error?.message || "Automatic pause failed. Refreshing timer.");
+    const key = pauseStorageKey(clientId);
+    const remaining = readPausedTimers(key).filter(timer => timer.taskId !== taskId);
+    localStorage.setItem(key, JSON.stringify(remaining));
+    setPausedTimers(remaining);
+    const snapshot = JSON.parse(localStorage.getItem("taskTimer") || "null");
+    if (snapshot?.taskId === taskId && !snapshot.isRunning) localStorage.removeItem("taskTimer");
+    setPausedTimer(previous => previous?.taskId === taskId ? null : previous);
+    setTimerState(previous => previous?.taskId === taskId && !previous.isRunning ? null : previous);
+    void mutate();
+  }, [clientId, mutate]);
+
   const flushTimerEventQueue = useCallback(async () => {
     try {
       const raw = localStorage.getItem(TIMER_EVENT_QUEUE_KEY);
@@ -1174,7 +1189,8 @@ export function ClientTasksView({
               timestamp: event.timestamp,
             }),
           });
-          if (!res.ok && res.status !== 409) throw new Error("Failed to persist timer event");
+          if (res.status === 403 || res.status === 409) await reconcileRejectedPause(event.taskId, res);
+          else if (!res.ok) throw new Error("Failed to persist timer event");
         } catch {
           remaining.push(event);
         }
@@ -1186,7 +1202,7 @@ export function ClientTasksView({
         localStorage.setItem(TIMER_EVENT_QUEUE_KEY, JSON.stringify(remaining));
       }
     } catch {}
-  }, []);
+  }, [reconcileRejectedPause]);
 
   const logTimerEvent = useCallback(
     async (
@@ -1215,7 +1231,7 @@ export function ClientTasksView({
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(payload),
         });
-        if (res.status === 409) return;
+        if (res.status === 403 || res.status === 409) return reconcileRejectedPause(taskId, res);
         if (!res.ok) throw new Error("Failed to log timer event");
         applyLocalTaskPatch(taskId, await res.json());
       } catch (error) {
@@ -1223,7 +1239,7 @@ export function ClientTasksView({
         console.warn("Failed to log timer event:", reason, error);
       }
     },
-    [enqueueTimerEvent, applyLocalTaskPatch],
+    [enqueueTimerEvent, applyLocalTaskPatch, reconcileRejectedPause],
   );
 
   const autoPauseActiveTimer = useCallback(
@@ -1616,7 +1632,7 @@ export function ClientTasksView({
         const response = await fetch(`/api/tasks/${taskId}/pause`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(task.status === "paused" && !last?.resumeRequest?.approval
+          body: JSON.stringify(task.status === "paused" && task.approvalRequired !== false && !last?.resumeRequest?.approval
             ? { action: "requestResume", pauseId: last?.id ?? last?.timestamp }
             : { reason: task.status === "paused" ? TIMER_RESUME_REASON : TIMER_START_REASON }),
         });
@@ -1754,7 +1770,7 @@ export function ClientTasksView({
       applyLocalTaskPatch(taskId, { ...patch, status: "paused" });
       applyStatusDelta(taskInfo?.status, "paused");
       void mutate();
-      toast.info("Paused. Waiting for admin or manager approval.");
+      toast.info(patch?.approvalRequired === false ? "Task paused." : "Paused. Waiting for approval.");
     },
     [timerState, tasks, applyLocalTaskPatch, applyStatusDelta, mutate, saveTimerToStorage],
   );

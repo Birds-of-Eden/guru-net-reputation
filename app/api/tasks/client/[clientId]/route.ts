@@ -1,4 +1,4 @@
-import { displayTask } from "@/lib/task-pause";
+import { approvalRole, requiresPauseApproval, displayTask } from "@/lib/task-pause";
 // app/api/tasks/client/[clientId]/route.ts
 import { type NextRequest, NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
@@ -74,6 +74,7 @@ const TASK_SELECT = {
   category: { select: { id: true, name: true } },
   assignedTo: {
     select: {
+      role: approvalRole,
       id: true,
       name: true,
       firstName: true,
@@ -83,6 +84,12 @@ const TASK_SELECT = {
     },
   },
 } as const;
+
+function timerTask<T extends { status: string; assignedTo: { role: { role_field_05: boolean | null } | null } | null }>(task: T) {
+  const approvalRequired = requiresPauseApproval(task.assignedTo);
+  const { role: _policy, ...assignee } = task.assignedTo ?? {};
+  return { ...displayTask(task), assignedTo: task.assignedTo ? assignee : null, approvalRequired };
+}
 
 function parseNumberParam(value: string | null, fallback: number, max: number) {
   const parsed = Number(value);
@@ -170,7 +177,7 @@ export async function GET(
         : { ...EMPTY_COUNTS };
 
       return NextResponse.json({
-        tasks: tasks.map(displayTask),
+        tasks: tasks.map(timerTask),
         page: 1,
         pageSize: 1,
         total,
@@ -235,7 +242,7 @@ export async function GET(
     const totalPages = Math.max(1, Math.ceil(total / pageSize));
 
     return NextResponse.json({
-      tasks: tasks.map(displayTask),
+      tasks: tasks.map(timerTask),
       page,
       pageSize,
       total,

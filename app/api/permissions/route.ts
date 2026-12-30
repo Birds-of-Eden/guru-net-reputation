@@ -1,3 +1,4 @@
+import { roleReadAccess, roleWriteAccess } from "@/lib/role-policy";
 // app/api/permissions/route.ts
 import { NextRequest, NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
@@ -5,6 +6,8 @@ import { requireAccess } from "@/lib/api-guard";
 
 // GET: Fetch all permissions
 export async function GET() {
+  const access = await requireAccess(roleReadAccess);
+  if (access instanceof NextResponse) return access;
   try {
     const permissions = await prisma.permission.findMany({
       orderBy: { name: "asc" },
@@ -22,7 +25,7 @@ export async function GET() {
 
 // POST: Create a new permission
 export async function POST(req: NextRequest) {
-  const __access = await requireAccess({ permissions: ["view_role_permissions"] });
+  const __access = await requireAccess(roleWriteAccess);
   if (__access instanceof NextResponse) return __access;
   try {
     const { id, name, description } = await req.json();

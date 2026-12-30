@@ -2,6 +2,7 @@
 
 "use client";
 
+import { MANAGE_ROLES, VIEW_ROLES } from "@/lib/role-policy";
 import * as React from "react";
 import useSWR, { useSWRConfig } from "swr";
 import Link from "next/link";
@@ -658,8 +659,11 @@ export function AppSidebar({ className }: { className?: string }) {
 
   const permissionSet = React.useMemo<Set<string> | null>(() => {
     const list = rolePermData?.permissions ?? [];
-    return rolePermData ? new Set(list.map((p) => p.id)) : null;
-  }, [rolePermData]);
+    if (!rolePermData) return null;
+    const ids = new Set(list.map(p => p.id));
+    if (ids.has(MANAGE_ROLES) || actingRole === "admin") ids.add(VIEW_ROLES);
+    return ids;
+  }, [rolePermData, actingRole]);
 
   const isPermLoading = permissionSet === null && !!actingUserId;
 

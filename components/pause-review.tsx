@@ -7,7 +7,9 @@ import { activePause, noteLength, type TimerRecord } from "@/lib/task-pause";
 
 const date = (at: string) => new Date(at).toLocaleString();
 
-export function PauseReview({ taskId, records, paused }: {
+export function PauseReview({ taskId, records, paused, canReview, approvalRequired }: {
+  approvalRequired?: boolean;
+  canReview?: boolean;
   taskId: string;
   records: TimerRecord[];
   paused: boolean;
@@ -61,7 +63,7 @@ export function PauseReview({ taskId, records, paused }: {
               {entry.reason.replace("__AUTO_PAUSE__", "Auto pause ")}
               {entry === current && (
                 <span className="mt-1 block text-orange-800 dark:text-orange-300">
-                  {resumeApproval ? "Resume approved" : resume ? "Resume approval needed"
+                  {approvalRequired === false ? "No approval required" : resumeApproval ? "Resume approved" : resume ? "Resume approval needed"
                     : approval ? "Pause approved" : "Pause approval needed"}
                 </span>
               )}
@@ -83,7 +85,7 @@ export function PauseReview({ taskId, records, paused }: {
                 </details>
               )}
               {entry.resumedAt && <p>Resumed at {date(entry.resumedAt)}</p>}
-              {entry === current && pending && (
+              {entry === current && canReview && pending && (
                 <>
                   <label className="block">{reviewingResume ? "Resume" : "Pause"} approval note (minimum 250 characters)
                     <textarea className="mt-1 w-full rounded-md border bg-background p-2" rows={5}

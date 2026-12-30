@@ -13,6 +13,13 @@ export type TimerRecord = {
   resumeRequest?: { by: string; at: string; approval?: TimerApproval };
 };
 
+// Read the assignee's current policy even for pauses recorded before a role change.
+export const approvalRole = { select: { role_field_05: true } } as const;
+
+export function requiresPauseApproval(user?: { role?: { role_field_05: boolean | null } | null } | null) {
+  return user?.role?.role_field_05 !== false;
+}
+
 export function activePause(history: TimerRecord[]) {
   const last = history.at(-1);
   return typeof last?.reason === "string" && last.reason && !last.resumedAt && !["__START__", "__RESUME__"].includes(last.reason)
@@ -26,5 +33,4 @@ export function displayTask<T extends { status: string; pauseReasons?: unknown }
   return task;
 }
 
-export const canApprovePause = (role?: string) => role === "admin" || role === "manager";
 export const noteLength = (note: string) => Array.from(note.trim()).length;

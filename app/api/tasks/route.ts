@@ -1,7 +1,8 @@
 // app/api/tasks/route.ts
 
 import { getAuthUser } from "@/lib/getAuthUser";
-import { canApprovePause, displayTask } from "@/lib/task-pause";
+import { permits, APPROVE_PAUSE, APPROVE_RESUME } from "@/lib/role-policy";
+import { approvalRole, requiresPauseApproval, activePause, displayTask, type TimerRecord } from "@/lib/task-pause";
 import { visibleClient } from "@/lib/client-status";
 import { NextResponse } from "next/server";
 import { startOfDay, endOfDay } from "date-fns";
@@ -166,7 +167,8 @@ export async function GET(req: Request) {
     }
 
     // ----- Fetch tasks -----
-    const reviewer = clientId && canApprovePause((await getAuthUser())?.role);
+    const actor = clientId ? await getAuthUser() : null;
+    const reviewer = permits(actor, APPROVE_PAUSE) || permits(actor, APPROVE_RESUME);
     const focusId = clientId && searchParams.get("focusTaskId");
     const select = {
       id: true,
@@ -188,7 +190,7 @@ export async function GET(req: Request) {
       taskCompletionJson: true,
       client: { where: visibleClient, select: { id: true, name: true, packageId: true } },
       category: { select: { id: true, name: true } },
-      assignedTo: { select: { id: true, name: true, email: true } },
+      assignedTo: { select: { role: approvalRole, id: true, name: true, email: true } },
     } as const;
     const tasks = await prisma.task.findMany({
       where, select, orderBy: { [sortField]: sortDir }, take,
@@ -212,8 +214,16 @@ export async function GET(req: Request) {
     }
 
     return NextResponse.json(tasks.map(row => {
-      const { pauseReasons, ...task } = displayTask(row);
-      return reviewer ? { ...task, pauseReasons } : task;
+      const { pauseReasons, assignedTo, ...fields } = displayTask(row);
+      const { role: _policy, ...assignee } = assignedTo ?? {};
+      const task = { ...fields, assignedTo: assignedTo ? assignee : null };
+      if (!reviewer) return task;
+      const current = Array.isArray(pauseReasons) ? activePause(pauseReasons as TimerRecord[]) : undefined;
+      const approvalRequired = requiresPauseApproval(assignedTo);
+      const canReview = approvalRequired && !!current && actor?.id !== assignedTo?.id &&
+        actor?.id !== current.pausedBy && actor?.id !== current.resumeRequest?.by &&
+        permits(actor, current.resumeRequest ? APPROVE_RESUME : APPROVE_PAUSE);
+      return { ...task, pauseReasons, canReview, approvalRequired };
     }));
   } catch (error) {
     console.error("Error fetching tasks:", error);

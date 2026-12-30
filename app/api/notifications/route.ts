@@ -30,7 +30,7 @@ const roleBasePath = (role?: string | null) => {
 
 const buildTargetPath = (
   role: string | null | undefined,
-  notification: { id: number; taskId?: string | null },
+  notification: { message?: string; id: number; taskId?: string | null },
   task?: { clientId?: string | null; client?: { name?: string | null } | null }
 ) => {
   const basePath = roleBasePath(role);
@@ -42,7 +42,7 @@ const buildTargetPath = (
     }
     params.set("taskId", notification.taskId);
     const taskPath =
-      role === "agent" ? `${basePath}/agent_tasks` : `${basePath}/tasks`;
+      role === "agent" && !/^(Pause|Resume) approval needed - /.test(notification.message ?? "") ? `${basePath}/agent_tasks` : `${basePath}/tasks`;
     return `${taskPath}?${params.toString()}`;
   }
 

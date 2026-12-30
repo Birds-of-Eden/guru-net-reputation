@@ -2,6 +2,7 @@
 ////lint Fixed
 "use client";
 
+import useSWR from "swr";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Timer, Play, Pause, CheckCircle, RotateCcw } from "lucide-react";
@@ -61,6 +62,18 @@ export default function TaskTimer({
   const [selectedReason, setSelectedReason] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
 
+  const { data: capacity, isLoading: checking, mutate: refreshCapacity } = useSWR(
+    isPauseModalOpen ? `/api/tasks/${task.id}/pause` : null,
+    async url => {
+      const response = await fetch(url, { cache: "no-store" });
+      if (!response.ok && response.status !== 403) throw new Error("Cannot check pause limit");
+      return response.json() as Promise<{ limit?: number | null; used?: number; message?: string }>;
+    },
+    { dedupingInterval: 0, shouldRetryOnError: false },
+  );
+  const blocked = capacity?.message || (capacity?.limit === 0 ? "Pausing is disabled for your role."
+    : capacity?.limit != null && capacity.used >= capacity.limit ? "Resume a paused task first." : "");
+
   if (!task.idealDurationMinutes) {
     return (
       <div className="text-xs text-gray-400 dark:text-gray-500 flex items-center gap-1">
@@ -80,9 +93,10 @@ export default function TaskTimer({
     !isRunning && taskPausedTimer !== null && !taskPausedTimer.isRunning;
   const last = task.pauseReasons?.at(-1);
   const paused = task.status === "paused";
-  const waiting = paused && !last?.approval ? "Awaiting pause approval"
-    : paused && last?.resumeRequest && !last.resumeRequest.approval ? "Awaiting resume approval" : "";
-  const requestResume = paused && !last?.resumeRequest;
+  const needsApproval = paused && task.approvalRequired !== false;
+  const waiting = needsApproval && !last?.approval ? "Awaiting pause approval"
+    : needsApproval && last?.resumeRequest && !last.resumeRequest.approval ? "Awaiting resume approval" : "";
+  const requestResume = needsApproval && !last?.resumeRequest;
   const latestPauseReason = isPausedHere
     ? [...(task.pauseReasons ?? [])]
         .filter((entry) => entry?.reason && !["__START__", "__RESUME__"].includes(entry.reason))
@@ -164,15 +178,9 @@ export default function TaskTimer({
         setSelectedReason("");
         setPauseNote("");
       } else {
-        const errorText = await response.text();
-        console.error("Failed to pause task:", {
-          status: response.status,
-          statusText: response.statusText,
-          error: errorText,
-          taskId: task.id,
-          reason: selectedReason
-        });
-        toast.error(`Failed to pause task: ${response.status} ${response.statusText}`);
+        const error = await response.json().catch(() => null);
+        void refreshCapacity();
+        toast.error(error?.message || "Failed to pause task.");
       }
     } catch (error) {
       console.error("Error pausing task:", error);
@@ -298,7 +306,8 @@ export default function TaskTimer({
               Pause Task
             </DialogTitle>
             <DialogDescription className="text-sm text-slate-600 dark:text-slate-300">
-              Choose a reason and add a note for your reviewer.
+              {capacity?.limit > 0 && <span className="block">{capacity.used} of {capacity.limit} tasks paused across all clients.</span>}
+              {blocked || "Choose a reason and add a pause note."}
             </DialogDescription>
           </DialogHeader>
 
@@ -365,7 +374,7 @@ export default function TaskTimer({
             <Button
               type="button"
               onClick={handlePauseConfirm}
-              disabled={!selectedReason || !pauseNote.trim() || isSubmitting}
+              disabled={checking || !!blocked || !selectedReason || !pauseNote.trim() || isSubmitting}
               className="rounded-xl bg-linear-to-r from-orange-600 to-amber-600 hover:from-orange-600 hover:to-amber-600
                    text-white shadow disabled:opacity-60"
             >

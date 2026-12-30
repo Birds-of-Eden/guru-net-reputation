@@ -1,3 +1,4 @@
+import { roleReadAccess, roleWriteAccess, policyPermissions } from "@/lib/role-policy";
 // app/api/permissions/[id]/route.ts
 import { NextRequest, NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
@@ -8,6 +9,8 @@ export async function GET(
   _req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  const access = await requireAccess(roleReadAccess);
+  if (access instanceof NextResponse) return access;
   try {
     const { id } = await params;
     const permission = await prisma.permission.findUnique({
@@ -36,7 +39,7 @@ export async function PUT(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const __access = await requireAccess({ permissions: ["view_role_permissions"] });
+  const __access = await requireAccess(roleWriteAccess);
   if (__access instanceof NextResponse) return __access;
   try {
     const { name, description } = await req.json();
@@ -62,10 +65,11 @@ export async function DELETE(
   _req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const __access = await requireAccess({ permissions: ["view_role_permissions"] });
+  const __access = await requireAccess(roleWriteAccess);
   if (__access instanceof NextResponse) return __access;
   try {
     const { id } = await params;
+    if (policyPermissions.some(p => p.id === id)) return NextResponse.json({ error: "Built-in permission" }, { status: 409 });
     await prisma.permission.delete({ where: { id } });
 
     return NextResponse.json({

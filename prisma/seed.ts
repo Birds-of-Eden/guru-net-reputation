@@ -1,6 +1,7 @@
 // prisma/seed.ts
 import { PrismaClient } from "@prisma/client";
 import { DEFAULT_ASSET_TYPES } from "../lib/asset-types";
+import { installRolePolicy } from "./role-policy";
 import { seedStaff } from "./staff";
 
 const prisma = new PrismaClient();
@@ -571,6 +572,7 @@ async function main() {
   await seedRoles();
   await seedPermissions();
   await assignRolePermissions();
+  await installRolePolicy(prisma);
   await seedTeams();
   await seedAssetTypes();
   const result = await prisma.$transaction(tx => seedStaff(tx), { timeout: 30000 });

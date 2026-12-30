@@ -169,6 +169,9 @@ export async function PATCH(
       }
     }
 
+    if (status === "in_progress" && task.status !== "in_progress") {
+      return NextResponse.json({ message: "Use the task timer to start work." }, { status: 409 });
+    }
     if (String(status) === "paused" || displayTask(task).status === "paused") {
       return NextResponse.json({ message: "Use the timer to pause or resume first." }, { status: 409 });
     }

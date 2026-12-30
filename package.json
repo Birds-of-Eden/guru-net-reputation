@@ -9,6 +9,7 @@
     "dev:next": "next dev -p 3000",
     "lint": "eslint . --ignore-pattern .next --ignore-pattern node_modules",
     "seed": "tsx prisma/seed.ts",
+    "seed:role-policy": "tsx prisma/role-policy.ts",
     "prisma:seed": "npx prisma db seed",
     "postinstall": "prisma generate",
     "vercel-build": "prisma migrate deploy && next build"

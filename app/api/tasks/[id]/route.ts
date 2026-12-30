@@ -53,6 +53,9 @@ export async function PUT(
       return NextResponse.json({ error: "This task's site was removed from the template." }, { status: 409 });
     }
 
+    if (body.status === "in_progress" && existingTask?.status !== "in_progress") {
+      return NextResponse.json({ message: "Use the task timer to start work." }, { status: 409 });
+    }
     if (body.status === "paused" || (body.status && existingTask && displayTask(existingTask).status === "paused")) {
       return NextResponse.json({ message: "Use the timer to pause or resume first." }, { status: 409 });
     }

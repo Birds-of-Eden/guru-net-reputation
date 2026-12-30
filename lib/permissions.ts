@@ -1,37 +1,11 @@
-// lib/permissions.ts
+import { getCachedAuthUser, permissionIdsOf } from "@/lib/auth-cache";
+import { permits } from "@/lib/role-policy";
 
-import prisma from "@/lib/prisma";
-
-/**
- * Fetch all permissions of a given user
- */
 export async function getUserPermissions(userId: string): Promise<string[]> {
-  const user = await prisma.user.findUnique({
-    where: { id: userId },
-    include: {
-      role: {
-        include: {
-          rolePermissions: {
-            include: { permission: true },
-          },
-        },
-      },
-    },
-  });
-
-  if (!user || !user.role) return [];
-
-  // return only permission names
-  return user.role.rolePermissions.map((rp) => rp.permission.name);
+  return permissionIdsOf(await getCachedAuthUser(userId));
 }
 
-/**
- * Check if a user has a specific permission
- */
-export async function hasPermission(
-  userId: string,
-  requiredPermission: string
-): Promise<boolean> {
-  const permissions = await getUserPermissions(userId);
-  return permissions.includes(requiredPermission);
+export async function hasPermission(userId: string, requiredPermission: string): Promise<boolean> {
+  const user = await getCachedAuthUser(userId);
+  return permits({ role: user?.role?.name, permissions: permissionIdsOf(user) }, requiredPermission);
 }

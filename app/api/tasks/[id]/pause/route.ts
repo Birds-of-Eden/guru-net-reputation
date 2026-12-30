@@ -1,9 +1,30 @@
 import { getAuthUser } from "@/lib/getAuthUser";
 import prisma from "@/lib/prisma";
 import { tasksWithoutRemovedAssets } from "@/lib/template-site-assets";
-import { activePause, canApprovePause, noteLength, type TimerRecord } from "@/lib/task-pause";
+import { approvalRole, requiresPauseApproval, activePause, displayTask, noteLength, type TimerRecord } from "@/lib/task-pause";
+import { PAUSE, APPROVE_PAUSE, APPROVE_RESUME, permits } from "@/lib/role-policy";
 
 const fail = (message: string, status = 409) => Response.json({ message }, { status });
+
+async function pauseCapacity(db: Pick<typeof prisma, "task" | "user">, userId: string) {
+  const owner = await db.user.findUnique({
+    where: { id: userId }, select: { role: { select: { role_field_03: true } } },
+  });
+  const limit = owner?.role?.role_field_03 ?? null;
+  if (limit === null || limit === 0) return { limit, used: 0 };
+  const candidates = await db.task.findMany({
+    where: { ...tasksWithoutRemovedAssets, assignedToId: userId, status: { in: ["paused", "in_progress", "overdue"] } },
+    select: { status: true, pauseReasons: true },
+  });
+  return { limit, used: candidates.filter(row => displayTask(row).status === "paused").length };
+}
+
+export async function GET() {
+  const user = await getAuthUser();
+  if (!user?.id) return fail("Unauthorized", 401);
+  if (!permits(user, PAUSE)) return fail("Your role cannot pause tasks.", 403);
+  return Response.json(await pauseCapacity(prisma, user.id));
+}
 
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
   const user = await getAuthUser();
@@ -16,17 +37,18 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   const reason = typeof body?.reason === "string" ? body.reason.trim() : "";
   const note = typeof body?.note === "string" ? body.note.trim() : "";
   if (approving) {
-    if (!canApprovePause(user.role)) return fail("Forbidden", 403);
+    if (!permits(user, approvingResume ? APPROVE_RESUME : APPROVE_PAUSE)) return fail("Forbidden", 403);
     if (noteLength(note) < 250) return fail("Enter at least 250 characters.", 400);
   } else if (!requestingResume && (!reason || reason.length > 500)) return fail("Invalid timer reason", 400);
 
   return prisma.$transaction(async (tx) => {
     const task = await tx.task.findFirst({
       where: { id, ...tasksWithoutRemovedAssets },
-      select: { assignedToId: true, name: true, status: true, updatedAt: true, pauseReasons: true },
+      select: { assignedTo: { select: { role: approvalRole } }, assignedToId: true, name: true, status: true, updatedAt: true, pauseReasons: true },
     });
     if (!task) return fail("Task not found", 404);
     if (!approving && task.assignedToId !== user.id) return fail("Forbidden", 403);
+    const approvalRequired = requiresPauseApproval(task.assignedTo);
     const history = (Array.isArray(task.pauseReasons) ? task.pauseReasons : []) as TimerRecord[];
     const pause = activePause(history);
     const timestamp = new Date().toISOString();
@@ -34,8 +56,18 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     const starting = !requestingResume && (reason === "__START__" || reason === "__RESUME__");
     const running = task.status === "in_progress" || task.status === "overdue";
     const paused = task.status === "paused" || (running && !!pause);
+    // Starts and pauses share one per-assignee lock across all clients and tabs.
+    const checkCapacity = async (action: "start" | "pause") => {
+      await tx.$queryRaw`SELECT id FROM "User" WHERE id = ${user.id} FOR UPDATE`;
+      const { limit, used } = await pauseCapacity(tx, user.id);
+      if (limit === 0) return action === "pause" ? fail("Pausing is disabled for your role.") : null;
+      if (limit === null || used < limit) return null;
+      return fail(`Pause limit reached (${used}/${limit}). Resume a paused task before you ${action} another task.`);
+    };
+
     let status: "paused" | "in_progress" = "paused";
     if (approving || requestingResume) {
+      if (!approvalRequired) return fail("Approval is off. Resume the timer directly.");
       if (!paused || !pause || (pause.id ?? pause.timestamp) !== body.pauseId)
         return fail("This pause is no longer active.");
       if (requestingResume) {
@@ -43,7 +75,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
         if (pause.resumeRequest) return fail("Resume already requested.");
         pause.resumeRequest = { by: user.id, at: timestamp };
       } else {
-        if (pause.pausedBy === user.id || pause.resumeRequest?.by === user.id)
+        if (task.assignedToId === user.id || pause.pausedBy === user.id || pause.resumeRequest?.by === user.id)
           return fail("You cannot approve your own request.", 403);
         const approval = { by: user.id, name, at: timestamp, note };
         if (approvingResume) {
@@ -56,11 +88,15 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
         }
       }
     } else if (starting) {
-      if (paused && !pause?.approval) return fail("Waiting for pause approval.");
-      if (paused && !pause?.resumeRequest?.approval) return fail("Resume approval required.");
+      if (paused && approvalRequired && !pause?.approval) return fail("Waiting for pause approval.");
+      if (paused && approvalRequired && !pause?.resumeRequest?.approval) return fail("Resume approval required.");
       if (reason === "__RESUME__" && !paused) return fail("This task is no longer paused.");
       if (!paused && !["pending", "reassigned", "overdue", "approved", "in_progress"].includes(task.status))
         return fail("This task cannot be started.");
+      if (!paused) {
+        const blocked = await checkCapacity("start");
+        if (blocked) return blocked;
+      }
       if (paused && pause) {
         pause.resumedAt = timestamp;
         pause.durationInSeconds = Math.max(0, Math.floor((Date.parse(timestamp) - Date.parse(pause.timestamp)) / 1000));
@@ -71,6 +107,9 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       if (!running || paused) return fail("Task is not running.");
       const automatic = ["__AUTO_PAUSE___OFFLINE", "__AUTO_PAUSE___UNLOAD", "__AUTO_PAUSE___RECOVERY"].includes(reason);
       if (!automatic && !note) return fail("Please enter a pause note.", 400);
+      if (!permits(user, PAUSE)) return fail("Your role cannot pause tasks.", 403);
+      const blocked = await checkCapacity("pause");
+      if (blocked) return blocked;
       const eventTime = Date.parse(body.timestamp);
       const lastTime = Date.parse(history.at(-1)?.timestamp ?? "");
       if (automatic && eventTime < lastTime - 5000) return fail("Stale pause request.");
@@ -91,9 +130,12 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
         : approving ? "task_pause_approved" : "task_status_update",
       details: { previousStatus: task.status, newStatus: status, event: history.at(-1)! },
     } });
-    if (!approving && !starting) {
+    if (approvalRequired && !approving && !starting) {
       const reviewers = await tx.user.findMany({
-        where: { role: { name: { in: ["admin", "manager"] } }, id: { not: user.id } },
+        where: { role: { OR: [
+          { name: "admin" },
+          { rolePermissions: { some: { permissionId: requestingResume ? APPROVE_RESUME : APPROVE_PAUSE } } },
+        ] }, id: { not: user.id } },
         select: { id: true },
       });
       await tx.notification.createMany({ data: reviewers.map(({ id: userId }) => ({
@@ -110,6 +152,6 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
           : `${name} approved your pause for "${task.name}". Request resume when ready.`,
       } });
     }
-    return Response.json({ status, pauseReasons: history });
+    return Response.json({ status, pauseReasons: history, approvalRequired });
   });
 }
